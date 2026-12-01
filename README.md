@@ -16,6 +16,10 @@ facing you. Tap Start, then look at **your work, not the phone**, and sit up str
 Calibrating on where you actually look makes that direction "focused", so glancing at the coach
 phone itself counts as looking away.
 
+**On a computer** (laptop/desktop browser) it switches to the webcam set-up automatically: calibrate
+sitting up straight and looking at the screen, and the camera view stays on screen like the desktop
+app. Settings → Set-up (Auto / Phone / Computer) overrides the detection.
+
 ## Voices
 Settings → Nudges → Voice: choose a **woman's or man's** voice. It uses the best English voice
 of that kind installed on the device (Apple voices on iPhone, Microsoft voices on Windows).

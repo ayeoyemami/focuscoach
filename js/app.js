@@ -13,6 +13,18 @@ const SENS_HELP = { relaxed: "Fewer nudges. Only clear slouching or looking away
 const DAILY_GOAL_MIN = 60;
 
 let settings = store.loadSettings();
+
+// ---- which set-up: phone/tablet standing beside you, or a computer whose webcam is on the screen
+function detectDevice() {
+  const ua = navigator.userAgent;
+  const iPadOS = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;     // iPads report as Macs
+  if (/iPhone|iPad|iPod|Android|Mobile/i.test(ua) || iPadOS) return "phone";
+  if (matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches) return "phone";
+  return "desktop";
+}
+const deviceMode = () => (settings.setup === "auto" ? detectDevice() : settings.setup);
+function applyDevice() { document.body.dataset.device = deviceMode(); }
+applyDevice();
 let vision = null;
 
 // ---------------------------------------------------------------------------------------------
@@ -108,11 +120,13 @@ const WELCOME_ART = [
   `<svg viewBox="0 0 120 120"><path d="M40 56V42a20 20 0 0 1 40 0v14" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><rect x="28" y="54" width="64" height="48" rx="10" fill="#27ae60"/><circle cx="60" cy="76" r="7" fill="#fff"/><rect x="57" y="78" width="6" height="12" rx="3" fill="#fff"/></svg>`,
   `<svg viewBox="0 0 120 120"><circle cx="24" cy="42" r="10" fill="currentColor"/><path d="M24 54v32M12 66h26" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><rect x="46" y="46" width="32" height="22" rx="3" fill="none" stroke="currentColor" stroke-width="5"/><path d="M42 74h40" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M89 50Q62 18 36 36" fill="none" stroke="#27ae60" stroke-width="2.5" stroke-dasharray="4 4"/><g transform="rotate(-18 100 64)"><rect x="92" y="51" width="15" height="26" rx="3" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="99.5" cy="56" r="2.3" fill="#27ae60"/></g></svg>`,
 ];
+// computer set-up: you face the screen and its webcam (green dot)
+const DESKTOP_SETUP_ART = `<svg viewBox="0 0 120 120"><circle cx="30" cy="44" r="11" fill="currentColor"/><path d="M30 57v30M17 69h28" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><rect x="58" y="34" width="46" height="32" rx="4" fill="none" stroke="currentColor" stroke-width="5"/><circle cx="81" cy="40" r="2.6" fill="#27ae60"/><path d="M52 74h58" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M78 43Q60 30 44 40" fill="none" stroke="#27ae60" stroke-width="2.5" stroke-dasharray="4 4"/></svg>`;
 let wPage = 0;
 function showWelcomePage(i) {
   wPage = Math.max(0, Math.min(2, i));
   document.querySelectorAll(".wpage").forEach(p => { p.hidden = Number(p.dataset.page) !== wPage; });
-  $("welcome-art").innerHTML = WELCOME_ART[wPage];
+  $("welcome-art").innerHTML = wPage === 2 && deviceMode() === "desktop" ? DESKTOP_SETUP_ART : WELCOME_ART[wPage];
   [...$("pager").children].forEach((d, j) => d.classList.toggle("on", j === wPage));
   $("w-back").textContent = wPage === 0 ? "Skip" : "Back";
   $("w-next").textContent = wPage === 2 ? "Get started" : "Next";
@@ -183,7 +197,21 @@ $("v-test").addEventListener("click", () => {
   if (!("speechSynthesis" in window) || !speak(line("preview"))) toast("This browser can't speak");
 });
 
+const SETUP_HELP = {
+  phone: "Phone: stands beside your laptop or notes. Calibrate looking at your work, not the phone.",
+  desktop: "Computer: the webcam is on the screen you look at. Calibrate looking at the screen.",
+};
+document.querySelectorAll("#setup button").forEach(b => b.addEventListener("click", () => {
+  settings.setup = b.dataset.v; store.saveSettings(settings); applyDevice(); renderSettings();
+}));
+function renderSetup() {
+  document.querySelectorAll("#setup button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.v === settings.setup)));
+  const m = deviceMode();
+  $("setup-help").textContent = (settings.setup === "auto" ? `Detected: ${m === "phone" ? "phone or tablet" : "computer"}. ` : "") + SETUP_HELP[m];
+}
+
 function renderSettings() {
+  renderSetup();
   renderVoiceSettings();
   syncSteppers();
   document.querySelectorAll(".switch").forEach(sw => { sw.checked = !!settings[sw.dataset.key]; });
@@ -292,7 +320,7 @@ async function startSession() {
     baseline: null, a: { attention: "away", posture: "unknown" }, paper: false,
     t0: 0, tPrev: null, lastProc: 0, nextLog: 0, retryAt: null, breakEndedAway: false, bannerText: null,
     log: { a: [], p: [] }, startedAt: new Date(), state: "calib", demo,
-    showCam: !settings.hideCamera, camUntil: 0, failSpoken: false,
+    mode: deviceMode(), showCam: deviceMode() === "desktop" || !settings.hideCamera, camUntil: 0, failSpoken: false,
   };
   $("c-cam").setAttribute("aria-pressed", String(S.showCam));
   $("c-paper").setAttribute("aria-pressed", "false");
@@ -340,17 +368,19 @@ async function startSession() {
   S.raf = requestAnimationFrame(loop);
 }
 
+// Calibrate on where you'll actually look. Phone beside you: your laptop / notes, so glancing at
+// the phone counts as looking away. Computer: the screen the webcam is on (like the desktop app).
+const modeLine = event => line(S.mode === "desktop" ? `${event}_desktop` : event);
 function startCalibration(now, announce = true) {
   S.calib.start(now);
   S.state = "calib";
-  // Calibrate on where you'll actually look (laptop / notes), so that direction counts as "focused"
-  // and glancing at this phone counts as looking away.
-  if (announce) notify("info", line("calibrate"));
+  if (announce) notify("info", modeLine("calibrate"));
 }
 function calibText(now) {
-  const c = S.calib;
-  if (c.state === "countdown") return `Look at your work, not the phone,\nand sit up straight… ${Math.max(1, Math.ceil(c.countdown - (now - c.t0)))}`;
-  if (c.state === "sampling") return "Calibrating… keep looking at your work";
+  const c = S.calib, desk = S.mode === "desktop";
+  const secs = Math.max(1, Math.ceil(c.countdown - (now - c.t0)));
+  if (c.state === "countdown") return desk ? `Sit up straight and look at the screen… ${secs}` : `Look at your work, not the phone,\nand sit up straight… ${secs}`;
+  if (c.state === "sampling") return desk ? "Calibrating… hold still" : "Calibrating… keep looking at your work";
   return null;
 }
 
@@ -387,12 +417,13 @@ function loop() {
     if (r === "failed") {
       if (!S.baseline) {
         S.retryAt = now + 3;
-        centerMsg("Couldn't see you.\nTurn the phone so it sees your face and shoulders.");
-        if (!S.failSpoken) { S.failSpoken = true; notify("nudge", line("failed")); }
+        centerMsg(S.mode === "desktop" ? "Couldn't see you.\nMake sure the webcam sees your face and shoulders."
+                                       : "Couldn't see you.\nTurn the phone so it sees your face and shoulders.");
+        if (!S.failSpoken) { S.failSpoken = true; notify("nudge", modeLine("failed")); }
       } else { S.calib.state = "done"; banner("Recalibration failed - keeping your previous calibration", 3500, true); }
     } else if (r) {
       S.baseline = r; centerMsg(null); banner("Calibrated! Coaching has started.", 3000, true);
-      notify("info", line("calibrated"));
+      notify("info", modeLine("calibrated"));
     }
   }
   if (S.retryAt != null && now >= S.retryAt) { S.retryAt = null; startCalibration(now, false); }
@@ -437,7 +468,7 @@ function loop() {
       }
     }
   } else if (S.calib.state !== "done") {
-    centerMsg(calibText(now) || (S.retryAt ? $("center-msg").textContent : "Look at your work and sit up straight"));
+    centerMsg(calibText(now) || (S.retryAt ? $("center-msg").textContent : S.mode === "desktop" ? "Sit up straight and look at the screen" : "Look at your work and sit up straight"));
   }
   renderHud(now);
   drawOverlay();
@@ -454,7 +485,7 @@ function renderHud(now) {
   $("aura").dataset.s = calibrating ? "" : S.state;
   // glance view: camera hidden after calibration unless the viewer peeks
   if (S.showCam && S.camUntil && performance.now() > S.camUntil) { S.showCam = false; S.camUntil = 0; $("c-cam").setAttribute("aria-pressed", "false"); }
-  const ambient = !calibrating && !S.showCam;
+  const ambient = S.mode === "phone" && !calibrating && !S.showCam;      // the glance view is for the phone set-up
   $("screen-session").classList.toggle("ambient", ambient);
   if (ambient) {
     const g = S.away.paused ? ["Paused - you're away", STATE_COLOR.off]

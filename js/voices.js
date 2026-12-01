@@ -6,6 +6,10 @@ const LINES = {
   calibrate: ["Look at your laptop or notes, not the phone, and sit up straight."],
   calibrated: ["All set. Focus on your work, I'll speak up if you drift."],
   failed: ["I can't see you. Turn the phone so it can see your face and shoulders."],
+  // computer set-up: the webcam is on the screen you look at
+  calibrate_desktop: ["Look at your screen and sit up straight."],
+  calibrated_desktop: ["All set. I'll let you know if you drift."],
+  failed_desktop: ["I can't see you. Make sure your face and shoulders are in view of the webcam."],
   slouching: ["Sit up tall.", "Straighten your back."],
   too_close: ["Lean back a little."],
   leaning: ["You're leaning to one side."],

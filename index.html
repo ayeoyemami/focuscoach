@@ -24,9 +24,12 @@
     <div class="welcome-body">
       <div class="wpage" data-page="0">
         <h1>Welcome to Focus Coach</h1>
-        <p>Your study buddy that you <em>don't</em> have to look at. Prop your phone off to the side, pointed at you,
+        <p data-only="phone">Your study buddy that you <em>don't</em> have to look at. Prop your phone off to the side, pointed at you,
           and work on your laptop or notes as usual. It notices when you slouch, look away from your work, pick up
           your phone or get drowsy, and tells you out loud. The focus timer only counts time you were actually focused.</p>
+        <p data-only="desktop">Your study buddy. Using your webcam, it notices when you slouch, lean in too close to the screen,
+          look away, pick up your phone or get drowsy, and gives you a gentle nudge. The focus timer only counts time
+          you were actually focused.</p>
         <ul class="legend-list">
           <li><i class="dot" style="background:var(--st-green)"></i>Focused, good posture</li>
           <li><i class="dot" style="background:var(--st-yellow)"></i>Distracted or slouching</li>
@@ -39,8 +42,10 @@
         <h1>Private by design</h1>
         <p>Focus Coach needs your camera, but it treats it with care.</p>
         <ul class="check-list">
-          <li>The AI runs on this phone. Video never leaves it and is never recorded.</li>
-          <li>Only numbers, like your focus score, are saved, and only on this phone.</li>
+          <li data-only="phone">The AI runs on this phone. Video never leaves it and is never recorded.</li>
+          <li data-only="phone">Only numbers, like your focus score, are saved, and only on this phone.</li>
+          <li data-only="desktop">The AI runs on this computer. Video never leaves it and is never recorded.</li>
+          <li data-only="desktop">Only numbers, like your focus score, are saved, and only in this browser.</li>
           <li>Export or delete your history any time in Settings.</li>
         </ul>
       </div>
@@ -50,11 +55,16 @@
           <span class="stepper" data-key="focusMin"><button type="button" data-d="-1" aria-label="Shorter">&minus;</button><input type="number" inputmode="numeric" pattern="[0-9]*" min="1" max="180" step="1" aria-label="Focus block length in minutes"><span class="unit">min</span><button type="button" data-d="1" aria-label="Longer">+</button></span>
         </div>
         <input type="range" class="range" data-key="focusMin" min="1" max="180" step="1" aria-label="Focus block length">
-        <div class="tip">
+        <div class="tip" data-only="phone">
           <p><b>Set-up:</b> stand your phone next to your laptop or notes, about an arm's length away at head
             height, angled toward you so it can see your face and shoulders.</p>
           <p><b>Calibration:</b> press Start, then look at <em>your work</em>, not the phone, and sit up straight
             for about 5 seconds. You'll hear when it's done. From then on, ignore the phone: it speaks up if you drift.</p>
+        </div>
+        <div class="tip" data-only="desktop">
+          <p><b>Set-up:</b> sit at your desk so the webcam can see your head and shoulders, with good light on your face.</p>
+          <p><b>Calibration:</b> press Start, then sit up straight and look at the screen for about 5 seconds.
+            Focus Coach learns what good posture looks like for <em>you</em>.</p>
         </div>
       </div>
     </div>
@@ -93,10 +103,13 @@
       </div>
       <button type="button" class="btn primary big" id="start">Start a focus session</button>
       <p class="sub center" id="start-sub">25-minute focus blocks &middot; 5-minute breaks</p>
-      <p class="placement"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 5h12v9H3zm-1 10h14v1.5H2zM18 7h3.5v8H18z"/></svg>
+      <p class="placement" data-only="desktop"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 4h18v12H3zm8 1h2v1.5h-2zM2 17h20v1.5H2z"/></svg>
+        Sit facing your webcam so it sees your head and shoulders.</p>
+      <p class="placement" data-only="phone"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 5h12v9H3zm-1 10h14v1.5H2zM18 7h3.5v8H18z"/></svg>
         Prop the phone beside your laptop or notes, facing you, then look at your work.</p>
       <button type="button" class="btn secondary" id="open-history">View my progress</button>
-      <p class="privacy">Video never leaves this phone.</p>
+      <p class="privacy" data-only="phone">Video never leaves this phone.</p>
+      <p class="privacy" data-only="desktop">Video never leaves this computer.</p>
     </main>
   </section>
 
@@ -130,7 +143,7 @@
       <div class="controls">
         <button type="button" id="c-calib"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 4a8 8 0 1 0 8 8h-2a6 6 0 1 1-6-6V4zm0 4a4 4 0 1 0 4 4h-2a2 2 0 1 1-2-2V8zm1-6v6l3-3z"/></svg>Calibrate</button>
         <button type="button" id="c-pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg><span>Pause</span></button>
-        <button type="button" id="c-cam" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 6c4.5 0 8 4 9.5 6-1.5 2-5 6-9.5 6S4 14 2.5 12C4 10 7.5 6 12 6zm0 2.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></svg><span>Camera</span></button>
+        <button type="button" id="c-cam" aria-pressed="false" data-only="phone"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 6c4.5 0 8 4 9.5 6-1.5 2-5 6-9.5 6S4 14 2.5 12C4 10 7.5 6 12 6zm0 2.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></svg><span>Camera</span></button>
         <button type="button" id="c-paper" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 3h9l5 5v13H6zm8 1.5V9h4.5zM8 12h10v1.5H8zm0 3h10v1.5H8zm0 3h7v1.5H8z"/></svg>Notes mode</button>
         <button type="button" id="c-end" class="end"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 6h12v12H6z"/></svg>End</button>
       </div>
@@ -186,6 +199,15 @@
         <div class="row-field">Break<span class="stepper" data-key="breakMin"><button type="button" data-d="-1" aria-label="Shorter">&minus;</button><input type="number" inputmode="numeric" pattern="[0-9]*" min="1" max="60" step="1" aria-label="Break length in minutes"><span class="unit">min</span><button type="button" data-d="1" aria-label="Longer">+</button></span></div>
         <label class="row-field">Demo mode<small>1-min blocks, pauses after 15 s away</small><input type="checkbox" class="switch" data-key="demo"></label>
       </div>
+      <h3 class="group">Set-up</h3>
+      <div class="card list">
+        <div class="row-field col">Where is the camera?
+          <div class="segmented" id="setup" role="radiogroup" aria-label="Camera set-up">
+            <button type="button" data-v="auto" role="radio">Auto</button><button type="button" data-v="phone" role="radio">Phone</button><button type="button" data-v="desktop" role="radio">Computer</button>
+          </div>
+          <small id="setup-help"></small>
+        </div>
+      </div>
       <h3 class="group">Coaching</h3>
       <div class="card list">
         <div class="row-field col">Sensitivity
@@ -209,7 +231,7 @@
             <button type="button" class="btn secondary" id="v-test">&#9654; Test this voice</button>
           </div>
         </div>
-        <label class="row-field">Hide camera while coaching<small>Dark, glanceable screen so the phone isn't a distraction</small><input type="checkbox" class="switch" data-key="hideCamera"></label>
+        <label class="row-field" data-only="phone">Hide camera while coaching<small>Dark, glanceable screen so the phone isn't a distraction</small><input type="checkbox" class="switch" data-key="hideCamera"></label>
         <label class="row-field">Pause when I step away<input type="checkbox" class="switch" data-key="autoPause"></label>
         <div class="row-field">&hellip;after being away<span class="stepper" data-key="awayPauseMin"><button type="button" data-d="-1" aria-label="Less">&minus;</button><input type="number" inputmode="numeric" pattern="[0-9]*" min="1" max="30" step="1" aria-label="Minutes away before pausing"><span class="unit">min</span><button type="button" data-d="1" aria-label="More">+</button></span></div>
         <label class="row-field">Phone detection<small>Notices a phone in your hands. Off = faster</small><input type="checkbox" class="switch" data-key="phoneDetection"></label>
@@ -217,7 +239,8 @@
       </div>
       <h3 class="group">Your data</h3>
       <div class="card list">
-        <p class="note">Everything is stored only on this phone. No video is ever saved.</p>
+        <p class="note" data-only="phone">Everything is stored only on this phone. No video is ever saved.</p>
+        <p class="note" data-only="desktop">Everything is stored only in this browser. No video is ever saved.</p>
         <button type="button" class="row-btn" id="export">Export my data (CSV)</button>
         <button type="button" class="row-btn danger" id="delete">Delete all data&hellip;</button>
       </div>

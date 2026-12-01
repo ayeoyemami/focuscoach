@@ -4,10 +4,13 @@ const SETTINGS_KEY = "fc.settings.v1", SESSIONS_KEY = "fc.sessions.v1";
 export const DEFAULTS = {
   focusMin: 25, breakMin: 5, sensitivity: "normal", alert: "voice", autoPause: true, awayPauseMin: 2,
   phoneDetection: true, showPoints: true, hideCamera: true, demo: false, onboarded: false,
-  voiceGender: "woman",
+  voiceGender: "woman", setup: "auto",
 };
 const LIMITS = { focusMin: [1, 180], breakMin: [1, 60], awayPauseMin: [1, 30] };
-const ENUMS = { sensitivity: ["relaxed", "normal", "strict"], alert: ["voice", "chime", "off"], voiceGender: ["woman", "man"] };
+const ENUMS = {
+  sensitivity: ["relaxed", "normal", "strict"], alert: ["voice", "chime", "off"], voiceGender: ["woman", "man"],
+  setup: ["auto", "phone", "desktop"],      // phone = stands beside you; desktop = webcam on the screen you look at
+};
 
 function read(key, fallback) {
   try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; }
