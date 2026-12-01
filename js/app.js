@@ -1,6 +1,7 @@
 // Focus Coach for iPhone: screens + the session loop (same logic as the desktop app.py).
 import * as C from "./coach.js";
 import * as store from "./store.js";
+import * as V from "./voices.js";
 
 const $ = id => document.getElementById(id);
 const SMOOTHED = ["neck_ratio", "shoulder_tilt", "face_width", "yaw", "pitch_ratio", "eyes_closed"];
@@ -32,10 +33,18 @@ function toast(msg, ms = 2600) {
 
 // Nudges you can hear without looking at the phone: spoken (default), a chime, or silent.
 // Audio and speech are unlocked by the tap that starts a session (an iOS requirement).
-const SPOKEN = {
-  slouching: "Sit up tall.", too_close: "Lean back a little.", leaning: "You're leaning to one side.",
-  looking_away: "Eyes back on your work.", phone: "Put the phone down.", drowsy: "Getting sleepy? Take a quick stretch.",
-};
+// What is said comes from the chosen phrase style; who says it from the chosen accent/voice.
+const line = (event, vars) => V.phrase(event, { style: settings.voiceStyle, accent: settings.voiceAccent }, vars);
+let deviceVoices = [];
+function refreshVoices() {
+  try { deviceVoices = window.speechSynthesis?.getVoices() || []; } catch { deviceVoices = []; }
+  if (!$("screen-settings").hidden) renderVoiceSettings();
+}
+if ("speechSynthesis" in window) {
+  speechSynthesis.addEventListener?.("voiceschanged", refreshVoices);
+  refreshVoices();
+  [300, 1000, 2500].forEach(ms => setTimeout(refreshVoices, ms));      // iOS fills the list lazily
+}
 const ALERT_HELP = {
   voice: "Says what to fix, so you never have to look at the phone.",
   chime: "A short chime. Glance at the phone to see what it was.",
@@ -50,7 +59,11 @@ function speak(text) {
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = "en-US"; u.rate = 1.0;
+    if (!deviceVoices.length) refreshVoices();
+    const { voice } = V.pickVoice(deviceVoices, { accent: settings.voiceAccent, gender: settings.voiceGender, voiceName: settings.voiceName });
+    u.lang = voice?.lang || "en-US";
+    if (voice) try { u.voice = voice; } catch { /* keep the language-only fallback */ }
+    u.rate = settings.voiceStyle === "hype" ? 1.08 : settings.voiceStyle === "strict" ? 1.03 : 1.0;
     speechSynthesis.speak(u);
     return true;
   } catch { return false; }
@@ -149,9 +162,63 @@ document.querySelectorAll("#sens button").forEach(b => b.addEventListener("click
 document.querySelectorAll("#alert button").forEach(b => b.addEventListener("click", () => {
   settings.alert = b.dataset.v; store.saveSettings(settings); renderSettings();
   unlockAudio();                                             // this tap also counts as the iOS audio unlock
-  notify("info", "Voice nudges are on.");                    // preview what it sounds like
+  notify("info", line("preview"));                    // preview what it sounds like
 }));
+// ---- voice: accent, woman/man, exact voice, phrase style --------------------------------------
+function previewVoice() { unlockAudio(); if (settings.alert === "voice") speak(line("preview")); }
+function renderVoiceSettings() {
+  $("voice-block").hidden = settings.alert !== "voice";
+  const acc = V.ACCENTS.find(a => a.id === settings.voiceAccent) || V.ACCENTS[0];
+  const sel = $("v-accent");
+  sel.replaceChildren(...V.ACCENTS.map(a => {
+    const o = document.createElement("option");
+    o.value = a.id; o.selected = a.id === acc.id;
+    o.textContent = a.label + (deviceVoices.length && !V.accentAvailable(deviceVoices, a.id) ? " (not on this device)" : "");
+    return o;
+  }));
+  const haveAccent = V.accentAvailable(deviceVoices, acc.id);
+  const notes = [];
+  if (!deviceVoices.length) notes.push("Voices are still loading. If none appear, this browser has no speech voices.");
+  else if (!haveAccent) notes.push(`This device has no ${acc.label} voice, so another English voice speaks` +
+    (settings.voiceStyle === "local" && V.hasLocalPack(acc.id) ? ` (the ${acc.label} phrases still play).` : "."));
+  if (acc.note) notes.push(acc.note);
+  $("v-accent-note").textContent = notes.join(" ");
+
+  document.querySelectorAll("#v-gender button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.v === settings.voiceGender)));
+  let list = V.voicesFor(deviceVoices, acc.id, settings.voiceGender);
+  if (!list.length) list = V.voicesFor(deviceVoices, acc.id);                    // none of that gender: show all for the accent
+  if (!list.length) list = V.englishVoices(deviceVoices);                         // accent missing: any English voice
+  const auto = V.pickVoice(deviceVoices, { accent: acc.id, gender: settings.voiceGender });
+  const nameSel = $("v-name"), first = document.createElement("option");
+  first.value = ""; first.textContent = auto.voice ? `Automatic: ${V.describeVoice(auto.voice)}` : "Automatic";
+  nameSel.replaceChildren(first, ...list.map(v => {
+    const o = document.createElement("option"); o.value = v.name; o.textContent = V.describeVoice(v);
+    o.selected = v.name === settings.voiceName; return o;
+  }));
+  if (!list.some(v => v.name === settings.voiceName)) first.selected = true;
+
+  document.querySelectorAll("#v-style button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.v === settings.voiceStyle)));
+  const st = V.STYLES.find(s => s.id === settings.voiceStyle);
+  $("v-style-help").textContent = settings.voiceStyle === "local" && !V.hasLocalPack(acc.id)
+    ? `No local slang for ${acc.label} yet, so it uses Hype.` : st.help;
+}
+$("v-accent").addEventListener("change", e => {
+  settings.voiceAccent = e.target.value; settings.voiceName = ""; store.saveSettings(settings); renderVoiceSettings(); previewVoice();
+});
+$("v-name").addEventListener("change", e => { settings.voiceName = e.target.value; store.saveSettings(settings); previewVoice(); });
+document.querySelectorAll("#v-gender button").forEach(b => b.addEventListener("click", () => {
+  settings.voiceGender = b.dataset.v; settings.voiceName = ""; store.saveSettings(settings); renderVoiceSettings(); previewVoice();
+}));
+document.querySelectorAll("#v-style button").forEach(b => b.addEventListener("click", () => {
+  settings.voiceStyle = b.dataset.v; store.saveSettings(settings); renderVoiceSettings(); previewVoice();
+}));
+$("v-test").addEventListener("click", () => {
+  unlockAudio();
+  if (!("speechSynthesis" in window) || !speak(line("preview"))) toast("This browser can't speak");
+});
+
 function renderSettings() {
+  renderVoiceSettings();
   syncSteppers();
   document.querySelectorAll(".switch").forEach(sw => { sw.checked = !!settings[sw.dataset.key]; });
   document.querySelectorAll("#sens button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.v === settings.sensitivity)));
@@ -312,7 +379,7 @@ function startCalibration(now, announce = true) {
   S.state = "calib";
   // Calibrate on where you'll actually look (laptop / notes), so that direction counts as "focused"
   // and glancing at this phone counts as looking away.
-  if (announce) notify("info", "Look at your laptop or notes, not the phone, and sit up straight.");
+  if (announce) notify("info", line("calibrate"));
 }
 function calibText(now) {
   const c = S.calib;
@@ -355,11 +422,11 @@ function loop() {
       if (!S.baseline) {
         S.retryAt = now + 3;
         centerMsg("Couldn't see you.\nTurn the phone so it sees your face and shoulders.");
-        if (!S.failSpoken) { S.failSpoken = true; notify("nudge", "I can't see you. Turn the phone so it can see your face and shoulders."); }
+        if (!S.failSpoken) { S.failSpoken = true; notify("nudge", line("failed")); }
       } else { S.calib.state = "done"; banner("Recalibration failed - keeping your previous calibration", 3500, true); }
     } else if (r) {
       S.baseline = r; centerMsg(null); banner("Calibrated! Coaching has started.", 3000, true);
-      notify("info", "All set. Focus on your work, I'll speak up if you drift.");
+      notify("info", line("calibrated"));
     }
   }
   if (S.retryAt != null && now >= S.retryAt) { S.retryAt = null; startCalibration(now, false); }
@@ -389,15 +456,15 @@ function loop() {
       centerMsg(null);
       const mins = Math.max(1, Math.round(S.away.lastAway / 60));
       banner(`Welcome back! You were away ${mins} min. ` + (S.breakEndedAway ? "Break's over - ready to focus?" : "Session resumed."), 5000, true);
-      notify("info", S.breakEndedAway ? "Welcome back. Break's over, back to your work." : "Welcome back.");
+      notify("info", line(S.breakEndedAway ? "welcome_back_break" : "welcome_back"));
       S.breakEndedAway = false;
     }
     if (ev === "break_end" && S.away.paused) { S.breakEndedAway = true; ev = null; }
     if (!S.away.paused) {
       const brk = S.demo ? "30-second" : `${settings.breakMin}-minute`;
-      if (ev === "break_start") { banner(`Nice work! Take a ${brk} break`, 6000, true); notify("break", `Nice work. Take a ${brk.replace("-", " ")} break.`); }
-      else if (ev === "break_end") { banner("Break's over - back to it!", 4000, true); notify("break", "Break's over. Back to your work."); }
-      else if (S.a.nudge && S.timer.mode === "focus") { banner(S.a.nudge, 4000); if (S.a.nudge_key !== "away") notify("nudge", SPOKEN[S.a.nudge_key]); }
+      if (ev === "break_start") { banner(`Nice work! Take a ${brk} break`, 6000, true); notify("break", line("break_start", { b: brk.replace("-", " ") })); }
+      else if (ev === "break_end") { banner("Break's over - back to it!", 4000, true); notify("break", line("break_end")); }
+      else if (S.a.nudge && S.timer.mode === "focus") { banner(S.a.nudge, 4000); if (S.a.nudge_key !== "away") notify("nudge", line(S.a.nudge_key)); }
       // hide the banner as soon as the problem is fixed
       if (S.bannerText && !$("banner").classList.contains("info") && S.a.attention === "focused" && ["good", "unknown"].includes(S.a.posture)) {
         clearTimeout(bannerTimer); bannerTimer = setTimeout(hideBanner, 800); S.bannerText = null;

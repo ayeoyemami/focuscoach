@@ -1,8 +1,8 @@
 // Offline support: the app shell is cached at install; the big AI files (wasm + models,
 // ~40 MB) are cached the first time a session loads them, so they're never downloaded twice.
-const VERSION = "fc-v3";
+const VERSION = "fc-v4";
 const SHELL = [
-  "./", "index.html", "css/app.css", "js/app.js", "js/coach.js", "js/store.js", "js/vision.js",
+  "./", "index.html", "css/app.css", "js/app.js", "js/coach.js", "js/store.js", "js/vision.js", "js/voices.js",
   "vendor/mediapipe/vision_bundle.js", "manifest.webmanifest",
   "icons/apple-touch-icon.png", "icons/favicon.png", "icons/icon-192.png", "icons/icon-512.png",
 ];

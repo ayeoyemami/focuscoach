@@ -16,6 +16,16 @@ facing you. Tap Start, then look at **your work, not the phone**, and sit up str
 Calibrating on where you actually look makes that direction "focused", so glancing at the coach
 phone itself counts as looking away.
 
+## Voices
+Settings → Nudges → Voice: choose an **accent** (American, New York, British, Irish, Nigerian,
+Australian, South African, Indian), **woman or man**, a specific voice, and a **style**:
+Calm, Hype ("Ayooo, face your work!"), Strict, or Local slang that matches the accent
+("Oya, face your work o!", "Ah c'mon now, eyes on the work", "Oi, sit up straight!").
+Voices come from the device's speech engine: iPhones list Apple voices (more under Settings ›
+Accessibility › Spoken Content › Voices), Windows/Edge lists Microsoft ones (including Nigerian).
+If an accent isn't installed, another English voice speaks and the app says so. "New York" is an
+American voice with New York phrasing.
+
 ## Privacy
 - Video is processed on the phone and never uploaded or recorded.
 - Session history (numbers only) is stored in the phone's local storage. Export or delete it in Settings.

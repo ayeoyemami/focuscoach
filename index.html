@@ -200,6 +200,28 @@
           </div>
           <small id="alert-help"></small>
         </div>
+        <div class="voice-block" id="voice-block">
+          <label class="row-field col">Accent
+            <select id="v-accent" class="select"></select>
+            <small id="v-accent-note"></small>
+          </label>
+          <div class="row-field col">Voice
+            <div class="segmented" id="v-gender" role="radiogroup" aria-label="Woman or man">
+              <button type="button" data-v="woman" role="radio">Woman</button><button type="button" data-v="man" role="radio">Man</button><button type="button" data-v="any" role="radio">Any</button>
+            </div>
+            <select id="v-name" class="select" aria-label="Which voice"></select>
+          </div>
+          <div class="row-field col">Style
+            <div class="segmented four" id="v-style" role="radiogroup" aria-label="Phrase style">
+              <button type="button" data-v="calm" role="radio">Calm</button><button type="button" data-v="hype" role="radio">Hype</button><button type="button" data-v="strict" role="radio">Strict</button><button type="button" data-v="local" role="radio">Local</button>
+            </div>
+            <small id="v-style-help"></small>
+          </div>
+          <div class="row-field col">
+            <button type="button" class="btn secondary" id="v-test">&#9654; Test this voice</button>
+            <small id="v-tip">More voices: iPhone Settings &rsaquo; Accessibility &rsaquo; Spoken Content &rsaquo; Voices &rsaquo; English. Download one, then reopen Focus Coach.</small>
+          </div>
+        </div>
         <label class="row-field">Hide camera while coaching<small>Dark, glanceable screen so the phone isn't a distraction</small><input type="checkbox" class="switch" data-key="hideCamera"></label>
         <label class="row-field">Pause when I step away<input type="checkbox" class="switch" data-key="autoPause"></label>
         <div class="row-field">&hellip;after being away<span class="stepper" data-key="awayPauseMin"><button type="button" data-d="-1" aria-label="Less">&minus;</button><input type="number" inputmode="numeric" pattern="[0-9]*" min="1" max="30" step="1" aria-label="Minutes away before pausing"><span class="unit">min</span><button type="button" data-d="1" aria-label="More">+</button></span></div>
