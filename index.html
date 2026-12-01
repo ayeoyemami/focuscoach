@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Focus Coach</title>
+<meta name="description" content="Posture and focus coach that runs entirely on your phone.">
+<meta name="theme-color" content="#1e272e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Focus Coach">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/favicon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ===== Welcome (first run) ===== -->
+  <section id="screen-welcome" class="screen" hidden>
+    <div class="welcome-art" id="welcome-art" aria-hidden="true"></div>
+    <div class="welcome-body">
+      <div class="wpage" data-page="0">
+        <h1>Welcome to Focus Coach</h1>
+        <p>Your study buddy. Prop your phone up facing you, like a webcam. It notices when you slouch,
+          lean in too close, look away, pick up another phone or get drowsy, and gives you a gentle nudge.
+          The focus timer only counts time you were actually focused.</p>
+        <ul class="legend-list">
+          <li><i class="dot" style="background:var(--st-green)"></i>Focused, good posture</li>
+          <li><i class="dot" style="background:var(--st-yellow)"></i>Distracted or slouching</li>
+          <li><i class="dot" style="background:var(--st-red)"></i>Phone detected</li>
+          <li><i class="dot" style="background:var(--st-blue)"></i>Break time</li>
+          <li><i class="dot" style="background:var(--st-grey)"></i>Away from your desk</li>
+        </ul>
+      </div>
+      <div class="wpage" data-page="1" hidden>
+        <h1>Private by design</h1>
+        <p>Focus Coach needs your camera, but it treats it with care.</p>
+        <ul class="check-list">
+          <li>The AI runs on this phone. Video never leaves it and is never recorded.</li>
+          <li>Only numbers, like your focus score, are saved, and only on this phone.</li>
+          <li>Export or delete your history any time in Settings.</li>
+        </ul>
+      </div>
+      <div class="wpage" data-page="2" hidden>
+        <h1>Let's set you up</h1>
+        <div class="row-field">Focus block length
+          <span class="stepper" data-key="focusMin" data-step="5"><button type="button" data-d="-1" aria-label="Shorter">&minus;</button><output></output><button type="button" data-d="1" aria-label="Longer">+</button></span>
+        </div>
+        <div class="tip">
+          <p><b>Set-up:</b> lean your phone against something at eye level, about an arm's length away, so it
+            can see your head and shoulders.</p>
+          <p><b>Calibration:</b> when you press Start, sit up straight and look at the screen for about 5 seconds.
+            Focus Coach learns what good posture looks like for <em>you</em>.</p>
+        </div>
+      </div>
+    </div>
+    <footer class="welcome-foot">
+      <div class="pager" id="pager"><i></i><i></i><i></i></div>
+      <button type="button" class="btn ghost" id="w-back">Skip</button>
+      <button type="button" class="btn primary" id="w-next">Next</button>
+    </footer>
+  </section>
+
+  <!-- ===== Home ===== -->
+  <section id="screen-home" class="screen" hidden>
+    <header class="topbar">
+      <div class="brand"><img src="icons/favicon.png" alt="" width="28" height="28"><span>Focus Coach</span></div>
+      <button type="button" class="icon-btn" id="open-settings" aria-label="Settings">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+      </button>
+    </header>
+    <main class="home-main">
+      <div class="install-hint" id="install-hint" hidden>
+        <b>Install on your iPhone:</b> tap <span class="share-ico" aria-label="Share">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 3l4 4-1.4 1.4L13 6.8V15h-2V6.8L9.4 8.4 8 7zM5 11h3v2H7v6h10v-6h-1v-2h3v10H5z"/></svg></span>
+        then <b>Add to Home Screen</b>.
+        <button type="button" class="link" id="hide-hint">Got it</button>
+      </div>
+      <div class="hero card">
+        <div class="hero-ring" aria-hidden="true">
+          <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="48" class="ring-bg"/><circle cx="60" cy="60" r="48" class="ring-fg" id="today-ring"/></svg>
+          <div class="hero-ring-text"><strong id="today-min">0</strong><span>min today</span></div>
+        </div>
+        <div class="hero-stats">
+          <div><span class="k">Streak</span><strong id="h-streak">0 days</strong></div>
+          <div><span class="k">Avg focus</span><strong id="h-focus">&ndash;</strong></div>
+          <div><span class="k">Sessions</span><strong id="h-sessions">0</strong></div>
+        </div>
+      </div>
+      <button type="button" class="btn primary big" id="start">Start a focus session</button>
+      <p class="sub center" id="start-sub">25-minute focus blocks &middot; 5-minute breaks</p>
+      <button type="button" class="btn secondary" id="open-history">View my progress</button>
+      <p class="privacy">Video never leaves this phone.</p>
+    </main>
+  </section>
+
+  <!-- ===== Session ===== -->
+  <section id="screen-session" class="screen session" hidden>
+    <div class="stage" id="stage">
+      <video id="video" playsinline muted autoplay></video>
+      <canvas id="overlay"></canvas>
+      <div class="aura" id="aura"></div>
+    </div>
+    <div class="s-top">
+      <div class="pills"><span class="pill" id="pill-att"><i></i><b>Starting</b></span><span class="pill" id="pill-pos"><i></i><b>Posture: --</b></span></div>
+      <div class="tags" id="tags"></div>
+    </div>
+    <div class="banner" id="banner" role="status" aria-live="polite" hidden></div>
+    <div class="center-msg" id="center-msg" hidden></div>
+    <div class="s-bottom">
+      <div class="s-stats">
+        <div class="ring">
+          <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" class="ring-bg"/><circle cx="50" cy="50" r="42" class="ring-fg" id="ring"/></svg>
+          <div class="ring-text"><strong id="t-left">25:00</strong><span id="t-mode">FOCUS</span></div>
+        </div>
+        <dl class="nums">
+          <div><dt>Focus</dt><dd id="n-focus">&ndash;</dd></div>
+          <div><dt>Posture</dt><dd id="n-posture">&ndash;</dd></div>
+          <div><dt>Distractions</dt><dd id="n-distr">0</dd></div>
+          <div><dt>Session</dt><dd id="n-total">0:00</dd></div>
+        </dl>
+      </div>
+      <div class="controls">
+        <button type="button" id="c-calib"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 4a8 8 0 1 0 8 8h-2a6 6 0 1 1-6-6V4zm0 4a4 4 0 1 0 4 4h-2a2 2 0 1 1-2-2V8zm1-6v6l3-3z"/></svg>Calibrate</button>
+        <button type="button" id="c-pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg><span>Pause</span></button>
+        <button type="button" id="c-paper" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 3h9l5 5v13H6zm8 1.5V9h4.5zM8 12h10v1.5H8zm0 3h10v1.5H8zm0 3h7v1.5H8z"/></svg>Notes mode</button>
+        <button type="button" id="c-end" class="end"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 6h12v12H6z"/></svg>End</button>
+      </div>
+    </div>
+    <div class="loading" id="loading" hidden>
+      <div class="spinner" aria-hidden="true"></div>
+      <p id="loading-step">Loading&hellip;</p>
+      <p class="sub" id="loading-sub">The first time downloads about 40&nbsp;MB of AI models. After that it works offline.</p>
+      <button type="button" class="btn secondary" id="loading-cancel">Cancel</button>
+    </div>
+  </section>
+
+  <!-- ===== Summary ===== -->
+  <section id="screen-summary" class="screen" hidden>
+    <header class="topbar"><h2>Session summary</h2></header>
+    <main class="pad">
+      <div class="score-row">
+        <div class="card score"><span class="k">Focus</span><strong id="s-focus">&ndash;</strong></div>
+        <div class="card score"><span class="k">Posture</span><strong id="s-posture">&ndash;</strong></div>
+      </div>
+      <div class="card">
+        <div class="facts">
+          <div><span class="k">Length</span><strong id="s-len"></strong></div>
+          <div><span class="k">Distractions</span><strong id="s-distr"></strong></div>
+          <div><span class="k">Blocks done</span><strong id="s-blocks"></strong></div>
+          <div><span class="k">Auto-pauses</span><strong id="s-pauses"></strong></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Timeline</h3>
+        <div id="s-timeline" class="timeline"></div>
+        <div class="legend" id="s-legend"></div>
+      </div>
+      <div class="card" id="s-nudges-card"><h3>Nudges</h3><div id="s-nudges"></div></div>
+      <button type="button" class="btn primary big" id="s-done">Done</button>
+    </main>
+  </section>
+
+  <!-- ===== History ===== -->
+  <section id="screen-history" class="screen" hidden>
+    <header class="topbar"><button type="button" class="icon-btn back" data-back aria-label="Back">&lsaquo;</button><h2>Your progress</h2><span></span></header>
+    <main class="pad" id="history-main"></main>
+  </section>
+
+  <!-- ===== Settings ===== -->
+  <section id="screen-settings" class="screen" hidden>
+    <header class="topbar"><button type="button" class="icon-btn back" data-back aria-label="Back">&lsaquo;</button><h2>Settings</h2><span></span></header>
+    <main class="pad">
+      <h3 class="group">Focus timer</h3>
+      <div class="card list">
+        <div class="row-field">Focus block<span class="stepper" data-key="focusMin" data-step="5" data-unit="min"><button type="button" data-d="-1" aria-label="Shorter">&minus;</button><output></output><button type="button" data-d="1" aria-label="Longer">+</button></span></div>
+        <div class="row-field">Break<span class="stepper" data-key="breakMin" data-step="1" data-unit="min"><button type="button" data-d="-1" aria-label="Shorter">&minus;</button><output></output><button type="button" data-d="1" aria-label="Longer">+</button></span></div>
+        <label class="row-field">Demo mode<small>1-min blocks, pauses after 15 s away</small><input type="checkbox" class="switch" data-key="demo"></label>
+      </div>
+      <h3 class="group">Coaching</h3>
+      <div class="card list">
+        <div class="row-field col">Sensitivity
+          <div class="segmented" id="sens" role="radiogroup" aria-label="Sensitivity">
+            <button type="button" data-v="relaxed" role="radio">Relaxed</button><button type="button" data-v="normal" role="radio">Normal</button><button type="button" data-v="strict" role="radio">Strict</button>
+          </div>
+          <small id="sens-help"></small>
+        </div>
+        <label class="row-field">Sounds<input type="checkbox" class="switch" data-key="sounds"></label>
+        <label class="row-field">Pause when I step away<input type="checkbox" class="switch" data-key="autoPause"></label>
+        <div class="row-field">&hellip;after being away<span class="stepper" data-key="awayPauseMin" data-step="1" data-unit="min"><button type="button" data-d="-1" aria-label="Less">&minus;</button><output></output><button type="button" data-d="1" aria-label="More">+</button></span></div>
+        <label class="row-field">Phone detection<small>Spots another phone in view. Off = faster</small><input type="checkbox" class="switch" data-key="phoneDetection"></label>
+        <label class="row-field">Show tracking points<input type="checkbox" class="switch" data-key="showPoints"></label>
+      </div>
+      <h3 class="group">Your data</h3>
+      <div class="card list">
+        <p class="note">Everything is stored only on this phone. No video is ever saved.</p>
+        <button type="button" class="row-btn" id="export">Export my data (CSV)</button>
+        <button type="button" class="row-btn danger" id="delete">Delete all data&hellip;</button>
+      </div>
+      <h3 class="group">More</h3>
+      <div class="card list">
+        <button type="button" class="row-btn" id="replay-welcome">Replay the welcome tour</button>
+      </div>
+      <p class="privacy">Focus Coach &middot; on-device AI by MediaPipe (Apache-2.0)</p>
+    </main>
+  </section>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

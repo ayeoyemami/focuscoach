@@ -1,0 +1,6 @@
+MediaPipe Tasks Vision 0.10.35 (@mediapipe/tasks-vision)
+Copyright The MediaPipe Authors. Licensed under the Apache License, Version 2.0.
+https://github.com/google-ai-edge/mediapipe   https://www.apache.org/licenses/LICENSE-2.0
+
+The model files in ../../models (pose_landmarker_lite.task, face_landmarker.task,
+efficientdet_lite0.tflite) are published by Google under the Apache License 2.0.

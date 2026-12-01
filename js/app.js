@@ -1,0 +1,554 @@
+// Focus Coach for iPhone: screens + the session loop (same logic as the desktop app.py).
+import * as C from "./coach.js";
+import * as store from "./store.js";
+
+const $ = id => document.getElementById(id);
+const SMOOTHED = ["neck_ratio", "shoulder_tilt", "face_width", "yaw", "pitch_ratio", "eyes_closed"];
+const STATE_COLOR = { green: "var(--st-green)", yellow: "var(--st-yellow)", red: "var(--st-red)", break: "var(--st-blue)", off: "var(--st-grey)", calib: "var(--st-purple)" };
+const ATT_COLOR = { focused: "#2ecc71", looking_away: "#f1c40f", phone: "#e74c3c", drowsy: "#e67e22", away: "#95a5a6", paused: "#5d6d7e" };
+const POS_COLOR = { good: "#2ecc71", slouching: "#e67e22", leaning: "#f1c40f", too_close: "#3498db", unknown: "#7f8c8d" };
+const NUDGE_NAME = { slouching: "Slouching", too_close: "Too close", leaning: "Leaning", looking_away: "Looking away", phone: "Phone", drowsy: "Drowsy", away: "Left desk" };
+const SENS_HELP = { relaxed: "Fewer nudges. Only clear slouching or looking away counts.", normal: "Balanced (recommended).", strict: "More nudges. Small posture changes count too." };
+const DAILY_GOAL_MIN = 60;
+
+let settings = store.loadSettings();
+let vision = null;
+
+// ---------------------------------------------------------------------------------------------
+// helpers
+// ---------------------------------------------------------------------------------------------
+const pad2 = n => String(n).padStart(2, "0");
+const fmtClock = sec => { sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60; return h ? `${h}:${pad2(m)}:${pad2(s)}` : `${m}:${pad2(s)}`; };
+const fmtDur = sec => { const m = Math.round(sec / 60); return m < 1 ? `${Math.round(sec)} s` : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${pad2(m % 60)} min`; };
+const localIso = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+const dayKey = d => localIso(d).slice(0, 10);
+const svgEl = (tag, attrs, parent) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent?.appendChild(e); return e; };
+
+let toastTimer;
+function toast(msg, ms = 2600) {
+  const t = $("toast"); t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+}
+
+// Sounds: Web Audio, unlocked by the tap that starts a session (iOS requirement).
+let audioCtx = null;
+function unlockAudio() {
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch { audioCtx = null; }
+}
+function beep(kind) {
+  if (!settings.sounds || !audioCtx) return;
+  const tones = kind === "break" ? [[523, .15], [659, .15], [784, .25]] : [[880, .12], [660, .16]];
+  let t = audioCtx.currentTime + 0.01;
+  for (const [f, d] of tones) {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = f; o.type = "sine";
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + d + 0.02);
+    t += d;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// navigation
+// ---------------------------------------------------------------------------------------------
+const SCREENS = ["welcome", "home", "session", "summary", "history", "settings"];
+function show(name) {
+  for (const s of SCREENS) $(`screen-${s}`).hidden = s !== name;
+  if (name === "home") renderHome();
+  if (name === "history") renderHistory();
+  if (name === "settings") renderSettings();
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll("[data-back]").forEach(b => b.addEventListener("click", () => show("home")));
+
+// ---------------------------------------------------------------------------------------------
+// welcome tour
+// ---------------------------------------------------------------------------------------------
+const WELCOME_ART = [
+  `<svg viewBox="0 0 120 120"><rect x="10" y="10" width="100" height="100" rx="24" fill="#1e272e"/><circle cx="60" cy="60" r="28" fill="none" stroke="#2ecc71" stroke-width="10"/><circle cx="60" cy="60" r="10" fill="#fff"/></svg>`,
+  `<svg viewBox="0 0 120 120"><path d="M40 56V42a20 20 0 0 1 40 0v14" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><rect x="28" y="54" width="64" height="48" rx="10" fill="#27ae60"/><circle cx="60" cy="76" r="7" fill="#fff"/><rect x="57" y="78" width="6" height="12" rx="3" fill="#fff"/></svg>`,
+  `<svg viewBox="0 0 120 120"><circle cx="40" cy="36" r="12" fill="currentColor"/><path d="M40 50v38M22 64h36" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><rect x="74" y="34" width="28" height="50" rx="6" fill="none" stroke="currentColor" stroke-width="5"/><circle cx="88" cy="42" r="3" fill="#27ae60"/><path d="M70 92h36" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg>`,
+];
+let wPage = 0;
+function showWelcomePage(i) {
+  wPage = Math.max(0, Math.min(2, i));
+  document.querySelectorAll(".wpage").forEach(p => { p.hidden = Number(p.dataset.page) !== wPage; });
+  $("welcome-art").innerHTML = WELCOME_ART[wPage];
+  [...$("pager").children].forEach((d, j) => d.classList.toggle("on", j === wPage));
+  $("w-back").textContent = wPage === 0 ? "Skip" : "Back";
+  $("w-next").textContent = wPage === 2 ? "Get started" : "Next";
+  syncSteppers();
+}
+function finishWelcome() {
+  settings.onboarded = true; store.saveSettings(settings);
+  show("home");
+}
+$("w-next").addEventListener("click", () => (wPage === 2 ? finishWelcome() : showWelcomePage(wPage + 1)));
+$("w-back").addEventListener("click", () => (wPage === 0 ? showWelcomePage(2) : showWelcomePage(wPage - 1)));
+
+// ---------------------------------------------------------------------------------------------
+// settings
+// ---------------------------------------------------------------------------------------------
+const LIMITS = { focusMin: [1, 180], breakMin: [1, 60], awayPauseMin: [1, 30] };
+function syncSteppers() {
+  document.querySelectorAll(".stepper").forEach(st => {
+    const unit = st.dataset.unit ? ` ${st.dataset.unit}` : " min";
+    st.querySelector("output").textContent = `${settings[st.dataset.key]}${unit}`;
+  });
+}
+document.querySelectorAll(".stepper").forEach(st => st.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  e.preventDefault();
+  const key = st.dataset.key, step = Number(st.dataset.step), [lo, hi] = LIMITS[key];
+  let v = settings[key] + Number(b.dataset.d) * step;
+  if (step > 1 && Number(b.dataset.d) < 0 && settings[key] <= step) v = settings[key] - 1;   // fine steps near the bottom
+  settings[key] = Math.max(lo, Math.min(hi, v));
+  store.saveSettings(settings); syncSteppers();
+}));
+document.querySelectorAll(".switch").forEach(sw => sw.addEventListener("change", () => {
+  settings[sw.dataset.key] = sw.checked; store.saveSettings(settings);
+}));
+document.querySelectorAll("#sens button").forEach(b => b.addEventListener("click", () => {
+  settings.sensitivity = b.dataset.v; store.saveSettings(settings); renderSettings();
+}));
+function renderSettings() {
+  syncSteppers();
+  document.querySelectorAll(".switch").forEach(sw => { sw.checked = !!settings[sw.dataset.key]; });
+  document.querySelectorAll("#sens button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.v === settings.sensitivity)));
+  $("sens-help").textContent = SENS_HELP[settings.sensitivity];
+}
+$("open-settings").addEventListener("click", () => show("settings"));
+$("replay-welcome").addEventListener("click", () => { show("welcome"); showWelcomePage(0); });
+
+$("export").addEventListener("click", async () => {
+  const sessions = store.loadSessions();
+  if (!sessions.length) return toast("No sessions to export yet");
+  const stamp = dayKey(new Date()).replace(/-/g, "");
+  const files = [new File([store.sessionsCsv(sessions)], `focuscoach_sessions_${stamp}.csv`, { type: "text/csv" }),
+                 new File([store.timelineCsv(sessions)], `focuscoach_per_second_${stamp}.csv`, { type: "text/csv" })];
+  try {
+    if (navigator.canShare?.({ files })) { await navigator.share({ files, title: "Focus Coach data" }); return; }
+  } catch (e) { if (e.name === "AbortError") return; }
+  for (const f of files) {                                   // fallback: plain downloads
+    const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+});
+$("delete").addEventListener("click", () => {
+  const n = store.loadSessions().length;
+  if (!n) return toast("There's nothing to delete");
+  if (!confirm(`Permanently delete all ${n} session${n === 1 ? "" : "s"} from this phone? This can't be undone.`)) return;
+  store.deleteAllSessions(); toast("All sessions deleted");
+});
+
+// ---------------------------------------------------------------------------------------------
+// home
+// ---------------------------------------------------------------------------------------------
+function streakOf(sessions) {
+  const days = new Set(sessions.map(s => s.start.slice(0, 10)));
+  const d = new Date(); let n = 0;
+  if (!days.has(dayKey(d))) d.setDate(d.getDate() - 1);
+  while (days.has(dayKey(d))) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+const avgFocus = ss => { const t = ss.reduce((a, s) => a + s.duration_s, 0); return t ? ss.reduce((a, s) => a + s.focus_score * s.duration_s, 0) / t : null; };
+
+function renderHome() {
+  const ss = store.loadSessions(), today = dayKey(new Date());
+  const mins = Math.round(ss.filter(s => s.start.startsWith(today)).reduce((a, s) => a + s.focused_s, 0) / 60);
+  $("today-min").textContent = mins;
+  const ring = $("today-ring"), len = 2 * Math.PI * 48;
+  ring.style.strokeDasharray = len; ring.style.strokeDashoffset = len * (1 - Math.min(1, mins / DAILY_GOAL_MIN));
+  const st = streakOf(ss); $("h-streak").textContent = `${st} day${st === 1 ? "" : "s"}`;
+  const af = avgFocus(ss); $("h-focus").textContent = af == null ? "–" : `${Math.round(af)}%`;
+  $("h-sessions").textContent = ss.length;
+  $("start-sub").textContent = settings.demo ? "Demo mode: 1-minute focus blocks · 30-second breaks"
+    : `${settings.focusMin}-minute focus blocks · ${settings.breakMin}-minute breaks`;
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  let hidden = false; try { hidden = localStorage.getItem("fc.hintHidden") === "1"; } catch { /* private mode */ }
+  $("install-hint").hidden = !(ios && navigator.standalone === false && !hidden);
+}
+$("hide-hint").addEventListener("click", () => { try { localStorage.setItem("fc.hintHidden", "1"); } catch { /* ignore */ } $("install-hint").hidden = true; });
+$("open-history").addEventListener("click", () => show("history"));
+
+// ---------------------------------------------------------------------------------------------
+// session
+// ---------------------------------------------------------------------------------------------
+let S = null;          // the running session's state
+const video = $("video"), canvas = $("overlay"), ctx2d = canvas.getContext("2d");
+
+function centerMsg(text) { const el = $("center-msg"); el.hidden = !text; if (text) el.textContent = text; }
+let bannerTimer;
+function banner(text, ms = 4000, info = false) {
+  const b = $("banner"); b.textContent = text; b.classList.toggle("info", info); b.hidden = false;
+  clearTimeout(bannerTimer); bannerTimer = setTimeout(() => { b.hidden = true; }, ms);
+  if (S) S.bannerText = text;
+}
+function hideBanner() { clearTimeout(bannerTimer); $("banner").hidden = true; if (S) S.bannerText = null; }
+
+async function acquireWakeLock() {
+  try { if ("wakeLock" in navigator && S) S.wakeLock = await navigator.wakeLock.request("screen"); } catch { /* not allowed: the screen may dim */ }
+}
+
+async function openCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error("insecure"), { name: "InsecureContext" });
+  return navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+}
+
+function cameraErrorText(e) {
+  if (e.name === "NotAllowedError") return "Camera access is blocked. Allow it for this site (iPhone: Settings › Apps › Safari › Camera), then try again.";
+  if (e.name === "InsecureContext") return "The camera only works when Focus Coach is opened over https://.";
+  if (e.name === "NotReadableError") return "The camera is busy in another app. Close it and try again.";
+  return `Couldn't start: ${e.message || e.name}`;
+}
+
+async function startSession() {
+  unlockAudio();
+  show("session");
+  const demo = settings.demo;
+  S = {
+    cancelled: false, running: false, raf: 0, stream: null, wakeLock: null,
+    assessor: new C.Assessor(C.thresholdsFor(settings.sensitivity)),
+    timer: new C.FocusTimer((demo ? 1 : settings.focusMin) * 60, (demo ? 0.5 : settings.breakMin) * 60),
+    stats: new C.SessionStats(),
+    away: new C.AwayMonitor(demo ? 15 : settings.awayPauseMin * 60, settings.autoPause),
+    calib: new C.Calibrator(5.0),
+    ema: Object.fromEntries(SMOOTHED.map(k => [k, new C.EMA(0.35)])),
+    baseline: null, a: { attention: "away", posture: "unknown" }, paper: false,
+    t0: 0, tPrev: null, lastProc: 0, nextLog: 0, retryAt: null, breakEndedAway: false, bannerText: null,
+    log: { a: [], p: [] }, startedAt: new Date(), state: "calib", demo,
+  };
+  $("c-paper").setAttribute("aria-pressed", "false");
+  $("c-pause").querySelector("span").textContent = "Pause";
+  hideBanner(); centerMsg(null);
+  $("loading").hidden = false;
+  $("loading-step").textContent = "Starting the camera";
+  const cam = openCamera();
+  cam.catch(() => {});                                   // handled below; avoid an unhandled rejection
+  try {
+    if (!vision || vision.phoneEnabled !== settings.phoneDetection) {
+      vision?.close(); vision = null;
+      const { Vision } = await import("./vision.js");
+      vision = await Vision.load({ phone: settings.phoneDetection, onStep: t => { $("loading-step").textContent = `${t}…`; } });
+      vision.phoneEnabled = settings.phoneDetection;
+    }
+    S.stream = await cam;
+  } catch (e) {
+    console.error(e);
+    const msg = e.name && /NotAllowed|Insecure|NotReadable|NotFound|Overconstrained/.test(e.name)
+      ? cameraErrorText(e) : `Couldn't load the AI models: ${e.message || e}. Check your connection and try again.`;
+    cam.then(s => s.getTracks().forEach(t => t.stop())).catch(() => {});   // never leave the camera on
+    stopMedia(); S = null; $("loading").hidden = true; show("home"); toast(msg, 7000);
+    return;
+  }
+  if (S.cancelled) { cam.then(s => s.getTracks().forEach(t => t.stop())).catch(() => {}); stopMedia(); S = null; return; }
+  video.srcObject = S.stream;
+  try { await video.play(); } catch { /* autoplay is allowed for muted inline video; ignore */ }
+  for (let i = 0; i < 50 && !video.videoWidth; i++) await new Promise(r => setTimeout(r, 100));
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  $("loading").hidden = true;
+  await acquireWakeLock();
+  S.running = true;
+  S.t0 = performance.now() / 1000;
+  startCalibration(0);
+  S.raf = requestAnimationFrame(loop);
+}
+
+function startCalibration(now) {
+  S.calib.start(now);
+  S.state = "calib";
+}
+
+function stopMedia() {
+  if (!S) return;
+  S.running = false;
+  cancelAnimationFrame(S.raf);
+  S.stream?.getTracks().forEach(t => t.stop());
+  video.srcObject = null;
+  try { S.wakeLock?.release(); } catch { /* ignore */ }
+  S.wakeLock = null;
+}
+
+function loop() {
+  if (!S?.running) return;
+  S.raf = requestAnimationFrame(loop);
+  const tAbs = performance.now() / 1000;
+  if (tAbs - S.lastProc < 1 / 15 || video.readyState < 2) return;     // ~15 analyses per second
+  S.lastProc = tAbs;
+  const now = tAbs - S.t0;
+  const dt = S.tPrev == null ? 0 : Math.min(now - S.tPrev, 0.5);
+  S.tPrev = now;
+
+  let s;
+  try { s = vision.process(video, now * 1000); } catch (e) { console.error(e); return; }
+  for (const k of SMOOTHED) {
+    if (s[k] == null) S.ema[k].reset(); else s[k] = S.ema[k].push(s[k]);
+  }
+
+  // --- calibration
+  if (S.calib.state === "countdown" || S.calib.state === "sampling") {
+    const r = S.calib.update(s, now);
+    if (r === "failed") {
+      if (!S.baseline) { S.retryAt = now + 3; centerMsg("Couldn't see you.\nMake sure your face and shoulders are in view."); }
+      else { S.calib.state = "done"; banner("Recalibration failed - keeping your previous calibration", 3500, true); }
+    } else if (r) {
+      S.baseline = r; centerMsg(null); banner("Calibrated! Coaching has started.", 3000, true); beep("break");
+    }
+  }
+  if (S.retryAt != null && now >= S.retryAt) { S.retryAt = null; startCalibration(now); }
+
+  // --- coaching
+  if (S.baseline && S.calib.state === "done") {
+    if (s.pitch_ratio != null) s.pitch = C.pitchFromRatio(s.pitch_ratio, S.baseline.pitch_ratio);
+    S.assessor.paperMode = S.paper;
+    const prev = S.a.attention;
+    S.a = S.assessor.update(s, S.baseline, now);
+    const awayEv = S.away.update(S.a.attention, now);
+    let ev = S.timer.tick(dt, S.a.attention);
+    if (S.away.paused) S.stats.awayPaused += dt;
+    S.stats.add(dt, S.a, prev, !S.timer.paused && !S.away.paused);
+    if (now >= S.nextLog) {                                         // one timeline entry per second
+      S.nextLog = Math.floor(now) + 1;
+      const paused = S.away.paused || S.timer.paused;
+      S.log.a.push(store.ATT_CODE[paused ? "paused" : S.a.attention]);
+      S.log.p.push(store.POS_CODE[paused ? "unknown" : S.a.posture]);
+    }
+    S.state = S.away.paused ? "off" : C.lightState(S.a.attention, S.a.posture, S.timer.mode);
+
+    if (awayEv === "auto_pause") {
+      S.stats.autoPauses += 1;
+      centerMsg("Paused while you're away.\nSit back down to continue.");
+    } else if (awayEv === "welcome_back") {
+      centerMsg(null);
+      const mins = Math.max(1, Math.round(S.away.lastAway / 60));
+      banner(`Welcome back! You were away ${mins} min. ` + (S.breakEndedAway ? "Break's over - ready to focus?" : "Session resumed."), 5000, true);
+      S.breakEndedAway = false;
+    }
+    if (ev === "break_end" && S.away.paused) { S.breakEndedAway = true; ev = null; }
+    if (!S.away.paused) {
+      if (ev === "break_start") { banner(`Nice work! Take a ${S.demo ? "30-second" : settings.breakMin + "-minute"} break`, 6000, true); beep("break"); }
+      else if (ev === "break_end") { banner("Break's over - back to it!", 4000, true); beep("break"); }
+      else if (S.a.nudge && S.timer.mode === "focus") { banner(S.a.nudge, 4000); if (S.a.nudge_key !== "away") beep("nudge"); }
+      // hide the banner as soon as the problem is fixed
+      if (S.bannerText && !$("banner").classList.contains("info") && S.a.attention === "focused" && ["good", "unknown"].includes(S.a.posture)) {
+        clearTimeout(bannerTimer); bannerTimer = setTimeout(hideBanner, 800); S.bannerText = null;
+      }
+    }
+  } else if (S.calib.state !== "done") {
+    centerMsg(S.calib.message(now) || (S.retryAt ? $("center-msg").textContent : "Sit up straight and look at the screen"));
+  }
+  renderHud(now);
+  drawOverlay();
+}
+
+function renderHud(now) {
+  const { a, timer, stats } = S, calibrating = !S.baseline || S.calib.state !== "done";
+  const setPill = (el, label, color) => { el.querySelector("b").textContent = label; el.querySelector("i").style.background = color; };
+  if (calibrating) { setPill($("pill-att"), "Calibrating", STATE_COLOR.calib); setPill($("pill-pos"), "Posture: --", STATE_COLOR.off); }
+  else {
+    setPill($("pill-att"), S.away.paused ? "Paused (away)" : C.LABEL[a.attention], a.attention === "focused" ? STATE_COLOR.green : a.attention === "phone" ? STATE_COLOR.red : a.attention === "away" ? STATE_COLOR.off : STATE_COLOR.yellow);
+    setPill($("pill-pos"), C.LABEL[a.posture], a.posture === "good" ? STATE_COLOR.green : a.posture === "unknown" ? STATE_COLOR.off : STATE_COLOR.yellow);
+  }
+  $("aura").dataset.s = calibrating ? "" : S.state;
+  const tags = [S.paper && "NOTES MODE", timer.paused && "PAUSED", !settings.sounds && "MUTED", S.demo && "DEMO"].filter(Boolean);
+  $("tags").innerHTML = ""; tags.forEach(t => { const sp = document.createElement("span"); sp.textContent = t; $("tags").appendChild(sp); });
+  const ring = $("ring"), len = 2 * Math.PI * 42;
+  ring.style.strokeDasharray = len; ring.style.strokeDashoffset = len * (1 - timer.progress);
+  ring.style.stroke = timer.mode === "break" ? "var(--st-blue)" : "var(--st-green)";
+  $("t-left").textContent = fmtClock(timer.remaining);
+  $("t-mode").textContent = timer.mode === "break" ? "BREAK" : "FOCUS";
+  $("n-focus").textContent = stats.presentTime > 0 ? `${Math.round(stats.focusScore)}%` : "–";
+  $("n-posture").textContent = stats.total > 0 ? `${Math.round(stats.postureScore)}%` : "–";
+  $("n-distr").textContent = stats.distractions;
+  $("n-total").textContent = fmtClock(stats.total);
+}
+
+function drawOverlay() {
+  ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+  if (!settings.showPoints || !vision) return;
+  const w = canvas.width, h = canvas.height;
+  const dot = (p, r, c) => { ctx2d.beginPath(); ctx2d.arc(p.x * w, p.y * h, r, 0, 7); ctx2d.fillStyle = c; ctx2d.fill(); };
+  const lm = vision.poseLms;
+  if (lm) {
+    const ls = lm[C.L_SHOULDER], rs = lm[C.R_SHOULDER], ok = S.a && S.a.posture !== "unknown";
+    ctx2d.strokeStyle = ok ? "rgba(46,204,113,.9)" : "rgba(241,196,15,.9)"; ctx2d.lineWidth = Math.max(3, w / 250);
+    ctx2d.beginPath(); ctx2d.moveTo(ls.x * w, ls.y * h); ctx2d.lineTo(rs.x * w, rs.y * h); ctx2d.stroke();
+    ctx2d.beginPath(); ctx2d.moveTo((ls.x + rs.x) / 2 * w, (ls.y + rs.y) / 2 * h); ctx2d.lineTo(lm[C.NOSE].x * w, lm[C.NOSE].y * h); ctx2d.stroke();
+    [ls, rs].forEach(p => dot(p, w / 120, "#2ecc71"));
+  }
+  if (vision.faceLms) for (const i of [C.FACE_NOSE_TIP, C.FACE_TOP, C.FACE_CHIN, C.FACE_LEFT, C.FACE_RIGHT]) dot(vision.faceLms[i], w / 180, "#ffffff");
+  ctx2d.strokeStyle = "#e74c3c"; ctx2d.lineWidth = Math.max(3, w / 250);
+  for (const b of vision.phoneBoxes) ctx2d.strokeRect(b.originX, b.originY, b.width, b.height);
+}
+
+function endSession() {
+  if (!S) return;
+  const st = S.stats, t = S.timer;
+  stopMedia(); hideBanner(); centerMsg(null);
+  const done = S; S = null;
+  if (st.total < 10) { show("home"); toast("Session was too short to save"); return; }
+  const session = {
+    start: localIso(done.startedAt), duration_s: Math.round(st.total), focus_score: +st.focusScore.toFixed(1),
+    posture_score: +st.postureScore.toFixed(1), distractions: st.distractions, blocks_completed: t.blocksDone,
+    auto_pauses: st.autoPauses, away_paused_s: Math.round(st.awayPaused), focused_s: Math.round(st.attention.focused),
+    attention_s: Object.fromEntries(Object.entries(st.attention).map(([k, v]) => [k, Math.round(v)])),
+    posture_s: Object.fromEntries(Object.entries(st.posture).map(([k, v]) => [k, Math.round(v)])),
+    nudges: st.nudges, sensitivity: settings.sensitivity, demo: done.demo,
+    timeline: { a: done.log.a.join(""), p: done.log.p.join("") },
+  };
+  store.addSession(session);
+  renderSummary(session);
+  show("summary");
+}
+
+$("start").addEventListener("click", startSession);
+$("c-end").addEventListener("click", endSession);
+$("loading-cancel").addEventListener("click", () => {
+  if (S) S.cancelled = true;          // startSession sees this when loading finishes and stops the camera
+  if (S?.running) { stopMedia(); S = null; }
+  $("loading").hidden = true; show("home");
+});
+$("c-calib").addEventListener("click", () => { if (S?.running) { hideBanner(); startCalibration(performance.now() / 1000 - S.t0); } });
+$("c-pause").addEventListener("click", () => {
+  if (!S) return; S.timer.paused = !S.timer.paused;
+  $("c-pause").querySelector("span").textContent = S.timer.paused ? "Resume" : "Pause";
+});
+$("c-paper").addEventListener("click", () => {
+  if (!S) return; S.paper = !S.paper; $("c-paper").setAttribute("aria-pressed", String(S.paper));
+  toast(S.paper ? "Notes mode: looking down at your notes counts as focused" : "Notes mode off");
+});
+document.addEventListener("visibilitychange", async () => {
+  if (!S?.running || document.visibilityState !== "visible") return;
+  S.tPrev = null;                                    // don't count the time the app was in the background
+  if (S.stream?.getVideoTracks().every(t => t.readyState === "ended")) {
+    try { S.stream = await openCamera(); video.srcObject = S.stream; await video.play(); } catch (e) { toast(cameraErrorText(e), 6000); }
+  }
+  acquireWakeLock();
+});
+
+// ---------------------------------------------------------------------------------------------
+// summary
+// ---------------------------------------------------------------------------------------------
+function timelineSvg(codes, names, colors, host) {
+  const n = codes.length, svg = svgEl("svg", { viewBox: `0 0 ${Math.max(1, n)} 1`, preserveAspectRatio: "none", role: "img" }, host);
+  let i = 0;
+  while (i < n) {
+    let j = i; while (j < n && codes[j] === codes[i]) j++;
+    svgEl("rect", { x: i, y: 0, width: j - i, height: 1, fill: colors[names[codes[i]]] || "#999" }, svg);
+    i = j;
+  }
+  return svg;
+}
+function renderSummary(s) {
+  $("s-focus").textContent = `${Math.round(s.focus_score)}%`;
+  $("s-posture").textContent = `${Math.round(s.posture_score)}%`;
+  $("s-len").textContent = fmtDur(s.duration_s);
+  $("s-distr").textContent = s.distractions;
+  $("s-blocks").textContent = s.blocks_completed;
+  $("s-pauses").textContent = s.auto_pauses;
+  const tl = $("s-timeline"); tl.innerHTML = "";
+  for (const [label, codes, names, colors] of [["Attention", s.timeline.a, store.ATT_NAME, ATT_COLOR], ["Posture", s.timeline.p, store.POS_NAME, POS_COLOR]]) {
+    const row = document.createElement("div"); row.className = "tl-row";
+    const l = document.createElement("span"); l.textContent = label; row.appendChild(l);
+    timelineSvg(codes, names, colors, row); tl.appendChild(row);
+  }
+  const used = new Set([...s.timeline.a].map(c => store.ATT_NAME[c]));
+  const usedP = new Set([...s.timeline.p].map(c => store.POS_NAME[c]));
+  $("s-legend").innerHTML = "";
+  for (const [k, c] of [...Object.entries(ATT_COLOR).filter(([k]) => used.has(k)), ...Object.entries(POS_COLOR).filter(([k]) => usedP.has(k) && !["good", "unknown"].includes(k))]) {
+    const sp = document.createElement("span"); const i = document.createElement("i"); i.style.background = c;
+    sp.append(i, (C.LABEL[k] || "Paused").replace("Posture: --", "Unknown")); $("s-legend").appendChild(sp);
+  }
+  renderBars($("s-nudges"), s.nudges);
+  $("s-nudges-card").hidden = !Object.keys(s.nudges).length;
+}
+function renderBars(host, counts) {
+  host.innerHTML = ""; host.className = "bars";
+  const items = Object.entries(counts).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...items.map(x => x[1]));
+  for (const [k, v] of items) {
+    const row = document.createElement("div"); row.className = "bar-row";
+    const name = document.createElement("span"); name.textContent = NUDGE_NAME[k] || k;
+    const track = document.createElement("div"); track.className = "track";
+    const fill = document.createElement("div"); fill.className = "fill"; fill.style.width = `${(100 * v) / max}%`; track.appendChild(fill);
+    const val = document.createElement("b"); val.textContent = v;
+    row.append(name, track, val); host.appendChild(row);
+  }
+}
+$("s-done").addEventListener("click", () => show("home"));
+
+// ---------------------------------------------------------------------------------------------
+// history
+// ---------------------------------------------------------------------------------------------
+function renderHistory() {
+  const host = $("history-main"), ss = store.loadSessions();
+  host.innerHTML = "";
+  if (!ss.length) {
+    host.innerHTML = `<div class="card empty"><h3>No sessions yet</h3><p>Finish a focus session and your progress shows up here.</p></div>`;
+    return;
+  }
+  const total = ss.reduce((a, s) => a + s.focused_s, 0), st = streakOf(ss);
+  const week = new Date(); week.setDate(week.getDate() - 6);
+  const weekS = ss.filter(s => s.start.slice(0, 10) >= dayKey(week)).reduce((a, s) => a + s.focused_s, 0);
+  const kp = document.createElement("div"); kp.className = "kpis";
+  kp.innerHTML = `
+    <div class="card"><span class="k">Focused time</span><strong>${fmtDur(total)}</strong><span class="note">${fmtDur(weekS)} this week</span></div>
+    <div class="card"><span class="k">Average focus</span><strong>${Math.round(avgFocus(ss))}%</strong><span class="note">of time at your desk</span></div>
+    <div class="card"><span class="k">Study streak</span><strong>${st} day${st === 1 ? "" : "s"}</strong><span class="note">${st ? "Keep it going" : "Study today to start one"}</span></div>
+    <div class="card"><span class="k">Sessions</span><strong>${ss.length}</strong><span class="note">${ss.reduce((a, s) => a + s.blocks_completed, 0)} focus blocks done</span></div>`;
+  host.appendChild(kp);
+
+  // focused minutes per day, last 7 days
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i); const k = dayKey(d);
+    days.push({ label: d.toLocaleDateString(undefined, { weekday: "short" }), v: ss.filter(s => s.start.startsWith(k)).reduce((a, s) => a + s.focused_s, 0) / 60 });
+  }
+  const card = document.createElement("div"); card.className = "card chart";
+  card.innerHTML = `<h3>Focused minutes, last 7 days</h3>`;
+  const W = 340, H = 170, m = { t: 18, b: 22, l: 30, r: 4 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const maxV = Math.max(...days.map(d => d.v)), top = maxV <= 10 ? 10 : maxV <= 30 ? 30 : maxV <= 60 ? 60 : Math.ceil(maxV / 60) * 60;
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Focused minutes per day, last 7 days" }, card);
+  for (let i = 0; i <= 2; i++) {
+    const v = top * i / 2, y = m.t + ih - (v / top) * ih;
+    svgEl("line", { x1: m.l, x2: W - m.r, y1: y, y2: y, class: "grid" }, svg);
+    svgEl("text", { x: m.l - 6, y: y + 4, "text-anchor": "end", class: "tick" }, svg).textContent = Math.round(v);
+  }
+  const band = iw / 7, bw = Math.min(24, band * 0.6), best = days.reduce((bi, d, i) => (d.v > days[bi].v ? i : bi), 0);
+  days.forEach((d, i) => {
+    const x = m.l + band * i + (band - bw) / 2, hh = (d.v / top) * ih, y = m.t + ih - hh;
+    if (hh > 0) svgEl("path", { d: `M${x},${y + hh}V${y + Math.min(4, hh)}Q${x},${y} ${x + 4},${y}H${x + bw - 4}Q${x + bw},${y} ${x + bw},${y + Math.min(4, hh)}V${y + hh}Z`, class: "col" }, svg);
+    if (i === best && d.v > 0) svgEl("text", { x: x + bw / 2, y: y - 5, "text-anchor": "middle", class: "val" }, svg).textContent = `${Math.round(d.v)}`;
+    svgEl("text", { x: x + bw / 2, y: H - 6, "text-anchor": "middle", class: "tick" }, svg).textContent = d.label;
+  });
+  host.appendChild(card);
+
+  const nudges = {};
+  ss.forEach(s => Object.entries(s.nudges || {}).forEach(([k, v]) => { nudges[k] = (nudges[k] || 0) + v; }));
+  if (Object.keys(nudges).length) {
+    const nc = document.createElement("div"); nc.className = "card"; nc.innerHTML = `<h3>What pulled you away</h3>`;
+    const b = document.createElement("div"); nc.appendChild(b); renderBars(b, nudges); host.appendChild(nc);
+  }
+
+  const list = document.createElement("div"); list.className = "card"; list.innerHTML = `<h3>Sessions</h3>`;
+  for (const s of ss.slice().reverse().slice(0, 50)) {
+    const d = new Date(s.start), row = document.createElement("div"); row.className = "sess";
+    const when = document.createElement("span"); when.className = "when";
+    when.textContent = d.toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+    const f = document.createElement("span"); f.className = "v"; f.innerHTML = `${Math.round(s.focus_score)}%<small>focus</small>`;
+    const p = document.createElement("span"); p.className = "v"; p.innerHTML = `${Math.round(s.posture_score)}%<small>posture</small>`;
+    const meta = document.createElement("span"); meta.className = "meta";
+    meta.textContent = `${fmtDur(s.duration_s)} · ${s.distractions} distraction${s.distractions === 1 ? "" : "s"}${s.demo ? " · demo" : ""}`;
+    row.append(when, f, p, meta); list.appendChild(row);
+  }
+  host.appendChild(list);
+}
+
+// ---------------------------------------------------------------------------------------------
+// start-up
+// ---------------------------------------------------------------------------------------------
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.register("sw.js").catch(e => console.warn("offline cache unavailable", e));
+}
+if (settings.onboarded) show("home");
+else { show("welcome"); showWelcomePage(0); }
+if (location.hash === "#test") window.__fc = { show, renderSummary, showWelcomePage };   // automated UI checks only
