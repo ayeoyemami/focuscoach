@@ -4,15 +4,10 @@ const SETTINGS_KEY = "fc.settings.v1", SESSIONS_KEY = "fc.sessions.v1";
 export const DEFAULTS = {
   focusMin: 25, breakMin: 5, sensitivity: "normal", alert: "voice", autoPause: true, awayPauseMin: 2,
   phoneDetection: true, showPoints: true, hideCamera: true, demo: false, onboarded: false,
-  voiceAccent: "us", voiceGender: "any", voiceStyle: "calm", voiceName: "",
+  voiceGender: "woman",
 };
 const LIMITS = { focusMin: [1, 180], breakMin: [1, 60], awayPauseMin: [1, 30] };
-const ENUMS = {
-  sensitivity: ["relaxed", "normal", "strict"], alert: ["voice", "chime", "off"],
-  voiceAccent: ["us", "ny", "gb", "ie", "ng", "au", "za", "in"], voiceGender: ["any", "woman", "man"],
-  voiceStyle: ["calm", "hype", "strict", "local"],
-};
-const FREE_TEXT = new Set(["voiceName"]);   // a device voice name, or "" for automatic
+const ENUMS = { sensitivity: ["relaxed", "normal", "strict"], alert: ["voice", "chime", "off"], voiceGender: ["woman", "man"] };
 
 function read(key, fallback) {
   try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; }
@@ -30,7 +25,6 @@ export function loadSettings() {
     if (typeof d === "boolean") s[k] = !!v;
     else if (typeof d === "number") { const n = Math.round(Number(v)); if (Number.isFinite(n)) s[k] = Math.min(LIMITS[k][1], Math.max(LIMITS[k][0], n)); }
     else if (ENUMS[k]?.includes(v)) s[k] = v;
-    else if (FREE_TEXT.has(k) && typeof v === "string" && v.length < 200) s[k] = v;
   }
   return s;
 }

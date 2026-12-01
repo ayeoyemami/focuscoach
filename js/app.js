@@ -34,7 +34,7 @@ function toast(msg, ms = 2600) {
 // Nudges you can hear without looking at the phone: spoken (default), a chime, or silent.
 // Audio and speech are unlocked by the tap that starts a session (an iOS requirement).
 // What is said comes from the chosen phrase style; who says it from the chosen accent/voice.
-const line = (event, vars) => V.phrase(event, { style: settings.voiceStyle, accent: settings.voiceAccent }, vars);
+const line = (event, vars) => V.phrase(event, vars);
 let deviceVoices = [];
 function refreshVoices() {
   try { deviceVoices = window.speechSynthesis?.getVoices() || []; } catch { deviceVoices = []; }
@@ -60,10 +60,10 @@ function speak(text) {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     if (!deviceVoices.length) refreshVoices();
-    const { voice } = V.pickVoice(deviceVoices, { accent: settings.voiceAccent, gender: settings.voiceGender, voiceName: settings.voiceName });
+    const { voice } = V.pickVoice(deviceVoices, settings.voiceGender);
     u.lang = voice?.lang || "en-US";
     if (voice) try { u.voice = voice; } catch { /* keep the language-only fallback */ }
-    u.rate = settings.voiceStyle === "hype" ? 1.08 : settings.voiceStyle === "strict" ? 1.03 : 1.0;
+    u.rate = 1.0;
     speechSynthesis.speak(u);
     return true;
   } catch { return false; }
@@ -164,53 +164,19 @@ document.querySelectorAll("#alert button").forEach(b => b.addEventListener("clic
   unlockAudio();                                             // this tap also counts as the iOS audio unlock
   notify("info", line("preview"));                    // preview what it sounds like
 }));
-// ---- voice: accent, woman/man, exact voice, phrase style --------------------------------------
-function previewVoice() { unlockAudio(); if (settings.alert === "voice") speak(line("preview")); }
+// ---- voice: woman or man ---------------------------------------------------------------------
 function renderVoiceSettings() {
   $("voice-block").hidden = settings.alert !== "voice";
-  const acc = V.ACCENTS.find(a => a.id === settings.voiceAccent) || V.ACCENTS[0];
-  const sel = $("v-accent");
-  sel.replaceChildren(...V.ACCENTS.map(a => {
-    const o = document.createElement("option");
-    o.value = a.id; o.selected = a.id === acc.id;
-    o.textContent = a.label + (deviceVoices.length && !V.accentAvailable(deviceVoices, a.id) ? " (not on this device)" : "");
-    return o;
-  }));
-  const haveAccent = V.accentAvailable(deviceVoices, acc.id);
-  const notes = [];
-  if (!deviceVoices.length) notes.push("Voices are still loading. If none appear, this browser has no speech voices.");
-  else if (!haveAccent) notes.push(`This device has no ${acc.label} voice, so another English voice speaks` +
-    (settings.voiceStyle === "local" && V.hasLocalPack(acc.id) ? ` (the ${acc.label} phrases still play).` : "."));
-  if (acc.note) notes.push(acc.note);
-  $("v-accent-note").textContent = notes.join(" ");
-
   document.querySelectorAll("#v-gender button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.v === settings.voiceGender)));
-  let list = V.voicesFor(deviceVoices, acc.id, settings.voiceGender);
-  if (!list.length) list = V.voicesFor(deviceVoices, acc.id);                    // none of that gender: show all for the accent
-  if (!list.length) list = V.englishVoices(deviceVoices);                         // accent missing: any English voice
-  const auto = V.pickVoice(deviceVoices, { accent: acc.id, gender: settings.voiceGender });
-  const nameSel = $("v-name"), first = document.createElement("option");
-  first.value = ""; first.textContent = auto.voice ? `Automatic: ${V.describeVoice(auto.voice)}` : "Automatic";
-  nameSel.replaceChildren(first, ...list.map(v => {
-    const o = document.createElement("option"); o.value = v.name; o.textContent = V.describeVoice(v);
-    o.selected = v.name === settings.voiceName; return o;
-  }));
-  if (!list.some(v => v.name === settings.voiceName)) first.selected = true;
-
-  document.querySelectorAll("#v-style button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.v === settings.voiceStyle)));
-  const st = V.STYLES.find(s => s.id === settings.voiceStyle);
-  $("v-style-help").textContent = settings.voiceStyle === "local" && !V.hasLocalPack(acc.id)
-    ? `No local slang for ${acc.label} yet, so it uses Hype.` : st.help;
+  const { voice, exact } = V.pickVoice(deviceVoices, settings.voiceGender);
+  $("v-note").textContent = !deviceVoices.length ? "Voices are still loading. If none appear, this browser has no speech voices."
+    : !voice ? "This device has no English voices installed."
+    : exact ? `Speaking as ${V.voiceLabel(voice)}.`
+    : `This device has no ${settings.voiceGender === "man" ? "man's" : "woman's"} English voice, so ${V.voiceLabel(voice)} speaks instead.`;
 }
-$("v-accent").addEventListener("change", e => {
-  settings.voiceAccent = e.target.value; settings.voiceName = ""; store.saveSettings(settings); renderVoiceSettings(); previewVoice();
-});
-$("v-name").addEventListener("change", e => { settings.voiceName = e.target.value; store.saveSettings(settings); previewVoice(); });
 document.querySelectorAll("#v-gender button").forEach(b => b.addEventListener("click", () => {
-  settings.voiceGender = b.dataset.v; settings.voiceName = ""; store.saveSettings(settings); renderVoiceSettings(); previewVoice();
-}));
-document.querySelectorAll("#v-style button").forEach(b => b.addEventListener("click", () => {
-  settings.voiceStyle = b.dataset.v; store.saveSettings(settings); renderVoiceSettings(); previewVoice();
+  settings.voiceGender = b.dataset.v; store.saveSettings(settings); renderVoiceSettings();
+  unlockAudio(); speak(line("preview"));
 }));
 $("v-test").addEventListener("click", () => {
   unlockAudio();
