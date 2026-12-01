@@ -47,8 +47,9 @@
       <div class="wpage" data-page="2" hidden>
         <h1>Let's set you up</h1>
         <div class="row-field">Focus block length
-          <span class="stepper" data-key="focusMin" data-step="5"><button type="button" data-d="-1" aria-label="Shorter">&minus;</button><output></output><button type="button" data-d="1" aria-label="Longer">+</button></span>
+          <span class="stepper" data-key="focusMin"><button type="button" data-d="-1" aria-label="Shorter">&minus;</button><input type="number" inputmode="numeric" pattern="[0-9]*" min="1" max="180" step="1" aria-label="Focus block length in minutes"><span class="unit">min</span><button type="button" data-d="1" aria-label="Longer">+</button></span>
         </div>
+        <input type="range" class="range" data-key="focusMin" min="1" max="180" step="1" aria-label="Focus block length">
         <div class="tip">
           <p><b>Set-up:</b> lean your phone against something at eye level, about an arm's length away, so it
             can see your head and shoulders.</p>
@@ -176,8 +177,9 @@
     <main class="pad">
       <h3 class="group">Focus timer</h3>
       <div class="card list">
-        <div class="row-field">Focus block<span class="stepper" data-key="focusMin" data-step="5" data-unit="min"><button type="button" data-d="-1" aria-label="Shorter">&minus;</button><output></output><button type="button" data-d="1" aria-label="Longer">+</button></span></div>
-        <div class="row-field">Break<span class="stepper" data-key="breakMin" data-step="1" data-unit="min"><button type="button" data-d="-1" aria-label="Shorter">&minus;</button><output></output><button type="button" data-d="1" aria-label="Longer">+</button></span></div>
+        <div class="row-field">Focus block<span class="stepper" data-key="focusMin"><button type="button" data-d="-1" aria-label="Shorter">&minus;</button><input type="number" inputmode="numeric" pattern="[0-9]*" min="1" max="180" step="1" aria-label="Focus block length in minutes"><span class="unit">min</span><button type="button" data-d="1" aria-label="Longer">+</button></span></div>
+        <div class="range-row"><input type="range" class="range" data-key="focusMin" min="1" max="180" step="1" aria-label="Focus block length"></div>
+        <div class="row-field">Break<span class="stepper" data-key="breakMin"><button type="button" data-d="-1" aria-label="Shorter">&minus;</button><input type="number" inputmode="numeric" pattern="[0-9]*" min="1" max="60" step="1" aria-label="Break length in minutes"><span class="unit">min</span><button type="button" data-d="1" aria-label="Longer">+</button></span></div>
         <label class="row-field">Demo mode<small>1-min blocks, pauses after 15 s away</small><input type="checkbox" class="switch" data-key="demo"></label>
       </div>
       <h3 class="group">Coaching</h3>
@@ -190,7 +192,7 @@
         </div>
         <label class="row-field">Sounds<input type="checkbox" class="switch" data-key="sounds"></label>
         <label class="row-field">Pause when I step away<input type="checkbox" class="switch" data-key="autoPause"></label>
-        <div class="row-field">&hellip;after being away<span class="stepper" data-key="awayPauseMin" data-step="1" data-unit="min"><button type="button" data-d="-1" aria-label="Less">&minus;</button><output></output><button type="button" data-d="1" aria-label="More">+</button></span></div>
+        <div class="row-field">&hellip;after being away<span class="stepper" data-key="awayPauseMin"><button type="button" data-d="-1" aria-label="Less">&minus;</button><input type="number" inputmode="numeric" pattern="[0-9]*" min="1" max="30" step="1" aria-label="Minutes away before pausing"><span class="unit">min</span><button type="button" data-d="1" aria-label="More">+</button></span></div>
         <label class="row-field">Phone detection<small>Spots another phone in view. Off = faster</small><input type="checkbox" class="switch" data-key="phoneDetection"></label>
         <label class="row-field">Show tracking points<input type="checkbox" class="switch" data-key="showPoints"></label>
       </div>

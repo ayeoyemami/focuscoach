@@ -90,21 +90,30 @@ $("w-back").addEventListener("click", () => (wPage === 0 ? showWelcomePage(2) : 
 // settings
 // ---------------------------------------------------------------------------------------------
 const LIMITS = { focusMin: [1, 180], breakMin: [1, 60], awayPauseMin: [1, 30] };
-function syncSteppers() {
-  document.querySelectorAll(".stepper").forEach(st => {
-    const unit = st.dataset.unit ? ` ${st.dataset.unit}` : " min";
-    st.querySelector("output").textContent = `${settings[st.dataset.key]}${unit}`;
+// Minutes fields: type any number, nudge by 1 with -/+, or drag the slider (focus block).
+function syncSteppers(except) {
+  document.querySelectorAll(".stepper input, .range").forEach(el => {
+    if (el !== except) el.value = settings[el.closest("[data-key]").dataset.key];
   });
 }
-document.querySelectorAll(".stepper").forEach(st => st.addEventListener("click", e => {
-  const b = e.target.closest("button"); if (!b) return;
-  e.preventDefault();
-  const key = st.dataset.key, step = Number(st.dataset.step), [lo, hi] = LIMITS[key];
-  let v = settings[key] + Number(b.dataset.d) * step;
-  if (step > 1 && Number(b.dataset.d) < 0 && settings[key] <= step) v = settings[key] - 1;   // fine steps near the bottom
-  settings[key] = Math.max(lo, Math.min(hi, v));
-  store.saveSettings(settings); syncSteppers();
-}));
+function setMinutes(key, raw, except) {
+  const [lo, hi] = LIMITS[key], n = Math.round(Number(raw));
+  if (!Number.isFinite(n) || raw === "") { syncSteppers(); return; }     // empty / not a number: put the old value back
+  settings[key] = Math.max(lo, Math.min(hi, n));
+  store.saveSettings(settings); syncSteppers(except);
+}
+document.querySelectorAll(".stepper").forEach(st => {
+  const key = st.dataset.key, input = st.querySelector("input");
+  st.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    e.preventDefault();
+    setMinutes(key, settings[key] + Number(b.dataset.d));
+  });
+  input.addEventListener("focus", () => input.select());
+  input.addEventListener("change", () => setMinutes(key, input.value));            // typed value, applied on blur / Done
+  input.addEventListener("keydown", e => { if (e.key === "Enter") input.blur(); });
+});
+document.querySelectorAll(".range").forEach(r => r.addEventListener("input", () => setMinutes(r.dataset.key, r.value, r)));
 document.querySelectorAll(".switch").forEach(sw => sw.addEventListener("change", () => {
   settings[sw.dataset.key] = sw.checked; store.saveSettings(settings);
 }));
