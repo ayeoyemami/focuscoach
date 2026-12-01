@@ -84,6 +84,15 @@ export class Vision {
     return s;
   }
 
+  /** Run every model once so the slow first-run GPU set-up happens before coaching starts. */
+  warmUp(video) {
+    const ts = Math.max(Math.round(performance.now()), this.lastTs + 1);
+    this.lastTs = ts;
+    this.pose.detectForVideo(video, ts);
+    this.face.detectForVideo(video, ts);
+    this.phone?.detectForVideo(video, ts);
+  }
+
   close() {
     for (const t of [this.pose, this.face, this.phone]) try { t?.close(); } catch { /* already closed */ }
   }

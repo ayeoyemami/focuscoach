@@ -30,13 +30,39 @@ function toast(msg, ms = 2600) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms);
 }
 
-// Sounds: Web Audio, unlocked by the tap that starts a session (iOS requirement).
+// Nudges you can hear without looking at the phone: spoken (default), a chime, or silent.
+// Audio and speech are unlocked by the tap that starts a session (an iOS requirement).
+const SPOKEN = {
+  slouching: "Sit up tall.", too_close: "Lean back a little.", leaning: "You're leaning to one side.",
+  looking_away: "Eyes back on your work.", phone: "Put the phone down.", drowsy: "Getting sleepy? Take a quick stretch.",
+};
+const ALERT_HELP = {
+  voice: "Says what to fix, so you never have to look at the phone.",
+  chime: "A short chime. Glance at the phone to see what it was.",
+  off: "No sound. Only the screen changes.",
+};
 let audioCtx = null;
 function unlockAudio() {
   try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch { audioCtx = null; }
+  try { if ("speechSynthesis" in window) speechSynthesis.speak(new SpeechSynthesisUtterance("")); } catch { /* no speech */ }
+}
+function speak(text) {
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "en-US"; u.rate = 1.0;
+    speechSynthesis.speak(u);
+    return true;
+  } catch { return false; }
+}
+/** kind: "nudge" | "break" | "info"; speech: what to say in voice mode. */
+function notify(kind, speech) {
+  if (settings.alert === "off") return;
+  if (settings.alert === "voice" && speech && "speechSynthesis" in window && speak(speech)) return;
+  beep(kind === "nudge" ? "nudge" : "break");
 }
 function beep(kind) {
-  if (!settings.sounds || !audioCtx) return;
+  if (!audioCtx) return;
   const tones = kind === "break" ? [[523, .15], [659, .15], [784, .25]] : [[880, .12], [660, .16]];
   let t = audioCtx.currentTime + 0.01;
   for (const [f, d] of tones) {
@@ -67,7 +93,7 @@ document.querySelectorAll("[data-back]").forEach(b => b.addEventListener("click"
 const WELCOME_ART = [
   `<svg viewBox="0 0 120 120"><rect x="10" y="10" width="100" height="100" rx="24" fill="#1e272e"/><circle cx="60" cy="60" r="28" fill="none" stroke="#2ecc71" stroke-width="10"/><circle cx="60" cy="60" r="10" fill="#fff"/></svg>`,
   `<svg viewBox="0 0 120 120"><path d="M40 56V42a20 20 0 0 1 40 0v14" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><rect x="28" y="54" width="64" height="48" rx="10" fill="#27ae60"/><circle cx="60" cy="76" r="7" fill="#fff"/><rect x="57" y="78" width="6" height="12" rx="3" fill="#fff"/></svg>`,
-  `<svg viewBox="0 0 120 120"><circle cx="40" cy="36" r="12" fill="currentColor"/><path d="M40 50v38M22 64h36" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><rect x="74" y="34" width="28" height="50" rx="6" fill="none" stroke="currentColor" stroke-width="5"/><circle cx="88" cy="42" r="3" fill="#27ae60"/><path d="M70 92h36" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg>`,
+  `<svg viewBox="0 0 120 120"><circle cx="24" cy="42" r="10" fill="currentColor"/><path d="M24 54v32M12 66h26" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><rect x="46" y="46" width="32" height="22" rx="3" fill="none" stroke="currentColor" stroke-width="5"/><path d="M42 74h40" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M89 50Q62 18 36 36" fill="none" stroke="#27ae60" stroke-width="2.5" stroke-dasharray="4 4"/><g transform="rotate(-18 100 64)"><rect x="92" y="51" width="15" height="26" rx="3" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="99.5" cy="56" r="2.3" fill="#27ae60"/></g></svg>`,
 ];
 let wPage = 0;
 function showWelcomePage(i) {
@@ -120,11 +146,18 @@ document.querySelectorAll(".switch").forEach(sw => sw.addEventListener("change",
 document.querySelectorAll("#sens button").forEach(b => b.addEventListener("click", () => {
   settings.sensitivity = b.dataset.v; store.saveSettings(settings); renderSettings();
 }));
+document.querySelectorAll("#alert button").forEach(b => b.addEventListener("click", () => {
+  settings.alert = b.dataset.v; store.saveSettings(settings); renderSettings();
+  unlockAudio();                                             // this tap also counts as the iOS audio unlock
+  notify("info", "Voice nudges are on.");                    // preview what it sounds like
+}));
 function renderSettings() {
   syncSteppers();
   document.querySelectorAll(".switch").forEach(sw => { sw.checked = !!settings[sw.dataset.key]; });
   document.querySelectorAll("#sens button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.v === settings.sensitivity)));
   $("sens-help").textContent = SENS_HELP[settings.sensitivity];
+  document.querySelectorAll("#alert button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.v === settings.alert)));
+  $("alert-help").textContent = ALERT_HELP[settings.alert];
 }
 $("open-settings").addEventListener("click", () => show("settings"));
 $("replay-welcome").addEventListener("click", () => { show("welcome"); showWelcomePage(0); });
@@ -226,7 +259,9 @@ async function startSession() {
     baseline: null, a: { attention: "away", posture: "unknown" }, paper: false,
     t0: 0, tPrev: null, lastProc: 0, nextLog: 0, retryAt: null, breakEndedAway: false, bannerText: null,
     log: { a: [], p: [] }, startedAt: new Date(), state: "calib", demo,
+    showCam: !settings.hideCamera, camUntil: 0, failSpoken: false,
   };
+  $("c-cam").setAttribute("aria-pressed", String(S.showCam));
   $("c-paper").setAttribute("aria-pressed", "false");
   $("c-pause").querySelector("span").textContent = "Pause";
   hideBanner(); centerMsg(null);
@@ -253,19 +288,37 @@ async function startSession() {
   if (S.cancelled) { cam.then(s => s.getTracks().forEach(t => t.stop())).catch(() => {}); stopMedia(); S = null; return; }
   video.srcObject = S.stream;
   try { await video.play(); } catch { /* autoplay is allowed for muted inline video; ignore */ }
-  for (let i = 0; i < 50 && !video.videoWidth; i++) await new Promise(r => setTimeout(r, 100));
+  // wait for real frames (some cameras start with a tiny placeholder frame)
+  for (let i = 0; i < 50 && video.videoWidth < 64; i++) await new Promise(r => setTimeout(r, 100));
   canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  // The first analysed frames are slow (the GPU compiles its shaders, several seconds on some
+  // devices). Do that here, behind the loading screen, so it can't eat the calibration countdown.
+  $("loading-step").textContent = "Warming up the AI…";
+  for (let i = 0; i < 2 && !S.cancelled; i++) {
+    await new Promise(r => requestAnimationFrame(r));
+    try { vision.warmUp(video); } catch (e) { console.warn("warm-up", e); }
+  }
+  if (S.cancelled) { stopMedia(); S = null; return; }
   $("loading").hidden = true;
   await acquireWakeLock();
   S.running = true;
   S.t0 = performance.now() / 1000;
-  startCalibration(0);
+  S.pendingCalib = true;                 // countdown starts on the first frame the loop analyses
   S.raf = requestAnimationFrame(loop);
 }
 
-function startCalibration(now) {
+function startCalibration(now, announce = true) {
   S.calib.start(now);
   S.state = "calib";
+  // Calibrate on where you'll actually look (laptop / notes), so that direction counts as "focused"
+  // and glancing at this phone counts as looking away.
+  if (announce) notify("info", "Look at your laptop or notes, not the phone, and sit up straight.");
+}
+function calibText(now) {
+  const c = S.calib;
+  if (c.state === "countdown") return `Look at your work, not the phone,\nand sit up straight… ${Math.max(1, Math.ceil(c.countdown - (now - c.t0)))}`;
+  if (c.state === "sampling") return "Calibrating… keep looking at your work";
+  return null;
 }
 
 function stopMedia() {
@@ -289,7 +342,8 @@ function loop() {
   S.tPrev = now;
 
   let s;
-  try { s = vision.process(video, now * 1000); } catch (e) { console.error(e); return; }
+  try { s = vision.process(video, tAbs * 1000); } catch (e) { console.error(e); return; }
+  if (S.pendingCalib) { S.pendingCalib = false; startCalibration(performance.now() / 1000 - S.t0); }
   for (const k of SMOOTHED) {
     if (s[k] == null) S.ema[k].reset(); else s[k] = S.ema[k].push(s[k]);
   }
@@ -298,13 +352,17 @@ function loop() {
   if (S.calib.state === "countdown" || S.calib.state === "sampling") {
     const r = S.calib.update(s, now);
     if (r === "failed") {
-      if (!S.baseline) { S.retryAt = now + 3; centerMsg("Couldn't see you.\nMake sure your face and shoulders are in view."); }
-      else { S.calib.state = "done"; banner("Recalibration failed - keeping your previous calibration", 3500, true); }
+      if (!S.baseline) {
+        S.retryAt = now + 3;
+        centerMsg("Couldn't see you.\nTurn the phone so it sees your face and shoulders.");
+        if (!S.failSpoken) { S.failSpoken = true; notify("nudge", "I can't see you. Turn the phone so it can see your face and shoulders."); }
+      } else { S.calib.state = "done"; banner("Recalibration failed - keeping your previous calibration", 3500, true); }
     } else if (r) {
-      S.baseline = r; centerMsg(null); banner("Calibrated! Coaching has started.", 3000, true); beep("break");
+      S.baseline = r; centerMsg(null); banner("Calibrated! Coaching has started.", 3000, true);
+      notify("info", "All set. Focus on your work, I'll speak up if you drift.");
     }
   }
-  if (S.retryAt != null && now >= S.retryAt) { S.retryAt = null; startCalibration(now); }
+  if (S.retryAt != null && now >= S.retryAt) { S.retryAt = null; startCalibration(now, false); }
 
   // --- coaching
   if (S.baseline && S.calib.state === "done") {
@@ -331,20 +389,22 @@ function loop() {
       centerMsg(null);
       const mins = Math.max(1, Math.round(S.away.lastAway / 60));
       banner(`Welcome back! You were away ${mins} min. ` + (S.breakEndedAway ? "Break's over - ready to focus?" : "Session resumed."), 5000, true);
+      notify("info", S.breakEndedAway ? "Welcome back. Break's over, back to your work." : "Welcome back.");
       S.breakEndedAway = false;
     }
     if (ev === "break_end" && S.away.paused) { S.breakEndedAway = true; ev = null; }
     if (!S.away.paused) {
-      if (ev === "break_start") { banner(`Nice work! Take a ${S.demo ? "30-second" : settings.breakMin + "-minute"} break`, 6000, true); beep("break"); }
-      else if (ev === "break_end") { banner("Break's over - back to it!", 4000, true); beep("break"); }
-      else if (S.a.nudge && S.timer.mode === "focus") { banner(S.a.nudge, 4000); if (S.a.nudge_key !== "away") beep("nudge"); }
+      const brk = S.demo ? "30-second" : `${settings.breakMin}-minute`;
+      if (ev === "break_start") { banner(`Nice work! Take a ${brk} break`, 6000, true); notify("break", `Nice work. Take a ${brk.replace("-", " ")} break.`); }
+      else if (ev === "break_end") { banner("Break's over - back to it!", 4000, true); notify("break", "Break's over. Back to your work."); }
+      else if (S.a.nudge && S.timer.mode === "focus") { banner(S.a.nudge, 4000); if (S.a.nudge_key !== "away") notify("nudge", SPOKEN[S.a.nudge_key]); }
       // hide the banner as soon as the problem is fixed
       if (S.bannerText && !$("banner").classList.contains("info") && S.a.attention === "focused" && ["good", "unknown"].includes(S.a.posture)) {
         clearTimeout(bannerTimer); bannerTimer = setTimeout(hideBanner, 800); S.bannerText = null;
       }
     }
   } else if (S.calib.state !== "done") {
-    centerMsg(S.calib.message(now) || (S.retryAt ? $("center-msg").textContent : "Sit up straight and look at the screen"));
+    centerMsg(calibText(now) || (S.retryAt ? $("center-msg").textContent : "Look at your work and sit up straight"));
   }
   renderHud(now);
   drawOverlay();
@@ -359,7 +419,20 @@ function renderHud(now) {
     setPill($("pill-pos"), C.LABEL[a.posture], a.posture === "good" ? STATE_COLOR.green : a.posture === "unknown" ? STATE_COLOR.off : STATE_COLOR.yellow);
   }
   $("aura").dataset.s = calibrating ? "" : S.state;
-  const tags = [S.paper && "NOTES MODE", timer.paused && "PAUSED", !settings.sounds && "MUTED", S.demo && "DEMO"].filter(Boolean);
+  // glance view: camera hidden after calibration unless the viewer peeks
+  if (S.showCam && S.camUntil && performance.now() > S.camUntil) { S.showCam = false; S.camUntil = 0; $("c-cam").setAttribute("aria-pressed", "false"); }
+  const ambient = !calibrating && !S.showCam;
+  $("screen-session").classList.toggle("ambient", ambient);
+  if (ambient) {
+    const g = S.away.paused ? ["Paused - you're away", STATE_COLOR.off]
+      : timer.mode === "break" ? ["Break time", STATE_COLOR.break]
+      : a.attention !== "focused" ? [C.LABEL[a.attention], S.state === "red" ? STATE_COLOR.red : a.attention === "away" ? STATE_COLOR.off : STATE_COLOR.yellow]
+      : a.posture !== "good" && a.posture !== "unknown" ? [C.LABEL[a.posture], STATE_COLOR.yellow]
+      : ["Focused", STATE_COLOR.green];
+    $("glance-label").textContent = g[0];
+    $("glance-dot").style.background = g[1]; $("glance-dot").style.color = g[1];
+  }
+  const tags = [S.paper && "NOTES MODE", timer.paused && "PAUSED", settings.alert === "off" && "SILENT", S.demo && "DEMO"].filter(Boolean);
   $("tags").innerHTML = ""; tags.forEach(t => { const sp = document.createElement("span"); sp.textContent = t; $("tags").appendChild(sp); });
   const ring = $("ring"), len = 2 * Math.PI * 42;
   ring.style.strokeDasharray = len; ring.style.strokeDashoffset = len * (1 - timer.progress);
@@ -367,12 +440,15 @@ function renderHud(now) {
   $("t-left").textContent = fmtClock(timer.remaining);
   $("t-mode").textContent = timer.mode === "break" ? "BREAK" : "FOCUS";
   $("n-focus").textContent = stats.presentTime > 0 ? `${Math.round(stats.focusScore)}%` : "–";
-  $("n-posture").textContent = stats.total > 0 ? `${Math.round(stats.postureScore)}%` : "–";
+  $("n-posture").textContent = stats.total - stats.posture.unknown > 0 ? `${Math.round(stats.postureScore)}%` : "–";
   $("n-distr").textContent = stats.distractions;
   $("n-total").textContent = fmtClock(stats.total);
 }
 
 function drawOverlay() {
+  if (video.videoWidth && (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight)) {
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight;      // camera resolution changed
+  }
   ctx2d.clearRect(0, 0, canvas.width, canvas.height);
   if (!settings.showPoints || !vision) return;
   const w = canvas.width, h = canvas.height;
@@ -421,6 +497,13 @@ $("c-calib").addEventListener("click", () => { if (S?.running) { hideBanner(); s
 $("c-pause").addEventListener("click", () => {
   if (!S) return; S.timer.paused = !S.timer.paused;
   $("c-pause").querySelector("span").textContent = S.timer.paused ? "Resume" : "Pause";
+});
+$("c-cam").addEventListener("click", () => {
+  if (!S) return;
+  S.showCam = !S.showCam;
+  // a peek at the camera hides itself again after 20 s (only when the glance view is the default)
+  S.camUntil = S.showCam && settings.hideCamera ? performance.now() + 20000 : 0;
+  $("c-cam").setAttribute("aria-pressed", String(S.showCam));
 });
 $("c-paper").addEventListener("click", () => {
   if (!S) return; S.paper = !S.paper; $("c-paper").setAttribute("aria-pressed", String(S.paper));
@@ -560,4 +643,10 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
 }
 if (settings.onboarded) show("home");
 else { show("welcome"); showWelcomePage(0); }
-if (location.hash === "#test") window.__fc = { show, renderSummary, showWelcomePage };   // automated UI checks only
+if (location.hash === "#test") {                                 // automated UI checks only
+  window.__fc = {
+    show, renderSummary, showWelcomePage,
+    calibState: () => S && { state: S.calib.state, now: +(performance.now() / 1000 - S.t0).toFixed(2), t0: S.calib.t0, running: S.running },
+    fakeCalibrated: () => { S.baseline = { neck_ratio: 0.6, shoulder_tilt: 0, face_width: 200, yaw: 0, pitch_ratio: 0.5 }; S.calib.state = "done"; centerMsg(null); },
+  };
+}

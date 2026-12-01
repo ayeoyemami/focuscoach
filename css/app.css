@@ -160,8 +160,21 @@ p { margin: 0 0 10px; }
 .nums { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 0; }
 .nums dt { font-size: 12px; color: rgba(255,255,255,.65); }
 .nums dd { margin: 0; font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.controls { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
-.controls button { background: rgba(255,255,255,.1); border: 0; border-radius: 14px; padding: 9px 4px 8px; font-size: 12px; font-weight: 600;
+.controls { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 12px; }
+/* Glance view: after calibration the camera picture is hidden (still analysed) so the phone
+   beside you is calm and dark; a big status dot can be read from the corner of your eye. */
+.glance { display: none; }
+.session.ambient .stage video, .session.ambient .stage canvas { opacity: 0; }
+.session.ambient:not(.peek) .glance { display: flex; }
+.session.ambient .glance { position: absolute; inset: 0; z-index: 1; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; padding: 0 32px 180px; text-align: center; pointer-events: none; }
+.glance i { width: 92px; height: 92px; border-radius: 50%; background: var(--st-grey); box-shadow: 0 0 60px 10px currentColor; color: var(--st-grey);
+  opacity: .85; transition: background .6s, color .6s; }
+.glance b { font-size: 26px; font-weight: 700; color: rgba(255,255,255,.88); }
+.glance span { font-size: 14px; color: rgba(255,255,255,.5); max-width: 260px; }
+.placement { display: flex; gap: 8px; align-items: flex-start; justify-content: center; color: var(--ink-2); font-size: 13.5px; margin: -2px 8px 4px; text-align: left; }
+.placement svg { flex: none; margin-top: 1px; color: var(--accent-strong); }
+.controls button { background: rgba(255,255,255,.1); border: 0; border-radius: 14px; padding: 9px 2px 8px; font-size: 11.5px; font-weight: 600;
   display: flex; flex-direction: column; align-items: center; gap: 4px; color: #fff; cursor: pointer; min-height: 58px; }
 .controls svg { width: 22px; height: 22px; }
 .controls button[aria-pressed="true"] { background: rgba(46,204,113,.3); }

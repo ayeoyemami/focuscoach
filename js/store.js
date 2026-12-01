@@ -2,10 +2,11 @@
 const SETTINGS_KEY = "fc.settings.v1", SESSIONS_KEY = "fc.sessions.v1";
 
 export const DEFAULTS = {
-  focusMin: 25, breakMin: 5, sensitivity: "normal", sounds: true, autoPause: true, awayPauseMin: 2,
-  phoneDetection: true, showPoints: true, demo: false, onboarded: false,
+  focusMin: 25, breakMin: 5, sensitivity: "normal", alert: "voice", autoPause: true, awayPauseMin: 2,
+  phoneDetection: true, showPoints: true, hideCamera: true, demo: false, onboarded: false,
 };
 const LIMITS = { focusMin: [1, 180], breakMin: [1, 60], awayPauseMin: [1, 30] };
+const ENUMS = { sensitivity: ["relaxed", "normal", "strict"], alert: ["voice", "chime", "off"] };
 
 function read(key, fallback) {
   try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; }
@@ -16,12 +17,13 @@ function write(key, value) {
 
 export function loadSettings() {
   const raw = read(SETTINGS_KEY, {}), s = { ...DEFAULTS };
+  if (raw.alert === undefined && raw.sounds === false) raw.alert = "off";      // v1 "Sounds" switch
   for (const k in DEFAULTS) {
     const d = DEFAULTS[k], v = raw[k];
     if (v === undefined) continue;
     if (typeof d === "boolean") s[k] = !!v;
     else if (typeof d === "number") { const n = Math.round(Number(v)); if (Number.isFinite(n)) s[k] = Math.min(LIMITS[k][1], Math.max(LIMITS[k][0], n)); }
-    else if (["relaxed", "normal", "strict"].includes(v)) s[k] = v;
+    else if (ENUMS[k]?.includes(v)) s[k] = v;
   }
   return s;
 }

@@ -1,13 +1,20 @@
 # Focus Coach (iPhone / mobile web app)
 
-A posture and focus coach that runs entirely on your phone. Prop the phone up facing you like a
-webcam. On-device AI (MediaPipe pose, face and object detection) notices slouching, leaning in too
-close, looking away, a phone in view and drowsiness, and gives gentle nudges. The Pomodoro timer
-only counts time you were actually focused.
+A posture and focus coach that runs entirely on your phone, and that you don't have to look at.
+Stand the phone beside your laptop or notes, angled toward you, and work as usual. On-device AI
+(MediaPipe pose, face and object detection) notices slouching, looking away from your work, a phone
+in your hands and drowsiness, and **tells you out loud** (or with a chime). During a session the
+screen stays dark with one glanceable status dot. The Pomodoro timer only counts time you were
+actually focused.
 
 **Open:** https://ayeoyemami.github.io/focuscoach/
 
 **Install on iPhone:** open the link in Safari, tap Share, then **Add to Home Screen**.
+
+**Use:** put the phone next to your laptop or notes at head height, about an arm's length away,
+facing you. Tap Start, then look at **your work, not the phone**, and sit up straight for about 5 s.
+Calibrating on where you actually look makes that direction "focused", so glancing at the coach
+phone itself counts as looking away.
 
 ## Privacy
 - Video is processed on the phone and never uploaded or recorded.
